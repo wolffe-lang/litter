@@ -555,7 +555,7 @@ api.close()
 # event and ref decide. Neither that run, another branch's push, the nightly nor a
 # dispatch asks.
 for what, kw in (("a labelled pull request's run (EVENT=push)", dict(event_name="pull_request")),
-                 ("a push to another branch", dict(ref="refs/heads/a-lane")),
+                 ("a push to another branch", dict(ref="refs/heads/a-topic")),
                  ("the nightly", dict(event="schedule", event_name="schedule")),
                  ("a dispatch", dict(event="workflow_dispatch", event_name="workflow_dispatch"))):
     api = T13API([t13_wrun(7021)], {7021: t13_green()})
