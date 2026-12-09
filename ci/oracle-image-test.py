@@ -122,7 +122,7 @@ class OracleImage(unittest.TestCase):
         tomllib.loads(path.read_text())
         return path
 
-    def run_image(self, engine='docker', pins=None, pull_ok='one.example', **env):
+    def run_image(self, engine='docker', pins=None, pull_ok='one.example', extra=(), **env):
         e = dict(PATH='%s:%s:/usr/bin:/bin' % (self.dir / 'bin', os.path.dirname(shutil.which('timeout'))),
                  FAKE_LOG=str(self.log), FAKE_STATE=str(self.dir / 'state'), FAKE_PULL_OK=pull_ok,
                  FAKE_GOOD_ID=str(self.dir / 'good-id'), FAKE_BAD_ID=str(self.dir / 'bad-id'),
@@ -131,7 +131,7 @@ class OracleImage(unittest.TestCase):
                  LITTER_FETCH_CONNECT='2', LITTER_FETCH_MAX='2', LITTER_PULL_TIMEOUT='3')
         e.update(env)
         t0 = time.time()
-        p = subprocess.run([sys.executable, '-I', str(ROOT / 'ci/oracle-image'), '--cache', str(self.cache)],
+        p = subprocess.run([sys.executable, '-I', str(ROOT / 'ci/oracle-image'), '--cache', str(self.cache)] + list(extra),
                            cwd=ROOT, env=e, capture_output=True, text=True, timeout=120)
         self.secs = time.time() - t0
         lines = self.log.read_text().splitlines() if self.log.exists() else []
@@ -199,6 +199,14 @@ class OracleImage(unittest.TestCase):
         p, calls, _ = self.run_image(pins=pins)
         self.assertEqual(p.returncode, 0, p.stdout)
         self.assertEqual(self.mirror.requests, [])
+
+    def test_an_inputs_directory_of_its_own(self):
+        store = self.dir / 'inputs-cache'
+        p, calls, _ = self.run_image(extra=['--inputs', str(store)])
+        self.assertEqual(p.returncode, 0, p.stdout)
+        self.assertFalse((self.cache / 'inputs').exists())
+        for n, body in GOOD.items():
+            self.assertEqual((store / n).read_bytes(), body)
 
     def test_a_cached_input_with_other_bytes_is_fetched_again(self):
         (self.cache / 'inputs').mkdir(parents=True)
@@ -329,6 +337,9 @@ class Recipe(unittest.TestCase):
         text = (ROOT / '.github/workflows/ci.yml').read_text()
         linux = text.split('\n  linux:\n', 1)[1].split('\n  macos:\n', 1)[0]
         self.assertNotIn('docker build', linux, 'the image is made by ci/oracle-image, never built bare')
+        inputs = re.search(r"key: litter-oracle-inputs-\$\{\{ hashFiles\('litter-oracle.toml'\) \}\}", linux)
+        self.assertIsNotNone(inputs, 'the inputs are cached by the pins alone')
+        self.assertIn('--inputs "$RUNNER_TEMP/oracle-inputs"', linux)
         restore = linux.index('uses: actions/cache/restore@v4')
         make = linux.index('python3 -I ci/oracle-image --cache')
         save = linux.index('uses: actions/cache/save@v4')

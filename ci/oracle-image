@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Make the oracle image, in which every gate leaf runs, available as `localhost/litter-oracle`.
 
-    ci/oracle-image --cache DIR
+    ci/oracle-image --cache DIR [--inputs DIR]
 
 1. Restore: DIR/oracle-image.tar is loaded when it is there; the image is then verified (below) and, if it
    passes, used. A tar that does not load, or an image that fails the check, is dropped and the image built.
-2. Inputs: each tarball in litter-oracle.toml is taken from DIR/inputs/ when its sha256 is the pin's, else from
-   its mirrors in order, two tries each, every fetch bounded (curl --connect-timeout 20 --max-time 120). A
-   fetched file is kept only on its pinned digest and then saved to DIR/inputs/ for the cache. An input that no
-   source serves prints `FETCH-FAILURE <input> tried: <sources>` and the step exits 75.
+2. Inputs: each tarball in litter-oracle.toml is taken from the inputs directory (--inputs, default
+   DIR/inputs/; CI caches it by the pins) when its sha256 is the pin's, else from its mirrors in order, two
+   tries each, every fetch bounded (curl --connect-timeout 20 --max-time 120). A fetched file is kept only on
+   its pinned digest, and then saved to the inputs directory. An input that no source serves prints
+   `FETCH-FAILURE <input> tried: <sources>` and the step exits 75.
 3. Base: the base image is pulled by its index digest from each registry in order, each pull bounded at 300 s
    (timeout, then 30 s to kill). None answering is `FETCH-FAILURE base image tried: <registries>`, exit 75.
 4. Build: ci/oracle.Containerfile with the network off (`--network none`, and `--pull=never` under podman),
@@ -58,9 +59,8 @@ def digest(path):
         return hashlib.file_digest(f, 'sha256').hexdigest()
 
 
-def inputs(p, cache, ctx):
+def inputs(p, store, ctx):
     """Each tarball into ctx/inputs/ by its digest; 0, or 75 after naming the input no source served."""
-    store = cache / 'inputs'
     store.mkdir(parents=True, exist_ok=True)
     out = ctx / 'inputs'
     out.mkdir(parents=True)
@@ -141,6 +141,7 @@ def identity_problems(engine, p):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--cache', type=pathlib.Path, required=True)
+    parser.add_argument('--inputs', type=pathlib.Path)
     args = parser.parse_args()
     engine = os.environ.get('LITTER_ENGINE', 'docker')
     p = pins()
@@ -160,7 +161,7 @@ def main():
         saved.unlink()
     with tempfile.TemporaryDirectory(prefix='litter-oracle-ctx.') as tmp:
         ctx = pathlib.Path(tmp)
-        rc = inputs(p, args.cache, ctx)
+        rc = inputs(p, args.inputs or args.cache / 'inputs', ctx)
         if rc:
             return rc
         rc, base = pull_base(engine, p)
