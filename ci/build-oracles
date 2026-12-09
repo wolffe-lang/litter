@@ -1,0 +1,67 @@
+#!/bin/sh
+# Build litter's oracles inside the image with no network: prepare (as root), build (as uid 1000),
+# install (as root). The sources are extracted, configured and compiled by tools only; the compiler
+# runs with warnings off and no source echo, so no log line quotes them. Own code.
+set -eu
+O=/opt/litter-oracle
+UL_OFF="--disable-nls --without-python --without-systemd --disable-bash-completion --disable-asciidoc --disable-poman"
+export CFLAGS="-O2 -w -fno-diagnostics-show-caret"
+case "${1:-}" in
+prepare)
+    cd "$O/src"
+    for read in 1 2; do sha256sum -c SHA256SUMS; done
+    test "$(id -u ubuntu)" = 1000
+    mkdir -p "$O/build" "$O/stage"
+    chown ubuntu:ubuntu "$O/build" "$O/stage"
+    echo "PREPARE-ORACLES OK"
+    ;;
+build)
+    test "$(id -u)" = 1000
+    n=$(nproc)
+    cd "$O/build"
+    # run LOG CMD...: the command's output goes to LOG; on failure LOG's last lines are shown
+    run() { log=$1; shift; "$@" > "$log" 2>&1 || { echo "FAILED: $*"; tail -15 "$log"; exit 1; }; }
+    tar -xzf "$O/src/which-2.26.tar.gz"
+    cd which-2.26
+    run ../which.configure.log ./configure --prefix="$O/which"
+    run ../which.make.log make -j"$n"
+    run ../which.install.log make install DESTDIR="$O/stage"
+    cd "$O/build"
+    # debianutils' which is a shell script: installed by its file name, mode 755, never opened.
+    tar -xJf "$O/src/debianutils_5.24.tar.xz"
+    test -f debianutils-5.24/which.debianutils
+    mkdir -p "$O/stage$O/debianutils/bin"
+    install -m 755 debianutils-5.24/which.debianutils "$O/stage$O/debianutils/bin/which.debianutils"
+    tar -xJf "$O/src/util-linux-2.42.4.tar.xz"
+    cd util-linux-2.42.4
+    # getopt and flock have no configure switch of their own; configure the tree and make their two targets.
+    run ../ul.configure.log ./configure $UL_OFF --prefix="$O/util-linux"
+    run ../ul.make.log make -j"$n" getopt flock
+    echo "BUILD-ORACLES OK"
+    ;;
+install)
+    cp -R "$O/stage$O/." "$O/"
+    mkdir -p "$O/bin"
+    cp "$O/which/bin/which" "$O/bin/which"
+    dw=$(find "$O/debianutils" -path '*bin/which*' -type f -perm -u+x | head -1)
+    cp "$dw" "$O/bin/dwhich"
+    for p in getopt flock; do
+        f=$(find "$O/build/util-linux-2.42.4" -maxdepth 2 -name "$p" -type f -perm -u+x | head -1)
+        cp "$f" "$O/bin/$p"
+    done
+    chmod 755 "$O/bin/"*
+    {
+        for p in which dwhich getopt flock; do echo "sha256 $p $(sha256sum "$O/bin/$p" | cut -d' ' -f1)"; done
+        echo "version which $("$O/bin/which" --version 2>&1 | head -1)"
+        echo "version getopt $("$O/bin/getopt" --version 2>&1 | head -1)"
+        echo "version flock $("$O/bin/flock" --version 2>&1 | head -1)"
+        echo "libc $(ldd --version | head -1)"
+        echo "libc6 $(dpkg-query -W -f='${Version}' libc6)"
+        echo "debianutils-which $dw"
+    } > "$O/identity.txt"
+    cat "$O/identity.txt"
+    rm -rf "$O/build" "$O/stage"
+    echo "INSTALL-ORACLES OK"
+    ;;
+*) echo "usage: build-oracles prepare|build|install" >&2; exit 2 ;;
+esac
