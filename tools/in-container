@@ -1,0 +1,26 @@
+#!/bin/sh
+# Adapted from wolffe-lang/molt 81fa259f tools/in-container (itself from scent bc3be25a); own code.
+# in-container — run a command in the pinned oracle image, as the calling user.
+#
+#   tools/in-container COMMAND [ARG...]
+#
+# The image is localhost/litter-oracle (ci/oracle.Containerfile); when the
+# engine lacks it, ci/oracle-image restores or builds it, with
+# target/oracle-cache/ as its cache. The container runs as the caller's uid
+# and gid, so files it writes under the checkout stay the caller's: podman
+# maps the user with keep-id, docker takes it as given. HOME is /tmp inside.
+# $LITTER_ENGINE picks the engine (default podman), $LITTER_CONTAINER_ARGS
+# adds run arguments.
+set -eu
+LITTER_ROOT=$(cd "$(dirname "$0")/.." && pwd)
+engine=${LITTER_ENGINE:-podman}
+image=localhost/litter-oracle
+mkdir -p "$LITTER_ROOT/target"
+if ! "$engine" image inspect "$image" >/dev/null 2>&1; then
+    LITTER_ENGINE=$engine python3 -I "$LITTER_ROOT/ci/oracle-image" --cache "$LITTER_ROOT/target/oracle-cache"
+fi
+user="--user $(id -u):$(id -g)"
+case "$(basename "$engine")" in podman*) user="--userns=keep-id $user" ;; esac
+# shellcheck disable=SC2086
+exec "$engine" run --rm ${LITTER_CONTAINER_ARGS:-} $user -e HOME=/tmp -e LITTER_IN_CONTAINER=1 \
+    -e GITHUB_SHA -e GITHUB_ACTIONS -e LC_ALL=C -v "$LITTER_ROOT:/work/litter:Z" -w /work/litter "$image" "$@"
