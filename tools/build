@@ -1,0 +1,56 @@
+#!/bin/sh
+# Adapted from wolffe-lang/molt 81fa259f tools/build (itself from scent bc3be25a and aspen 476edee3); own code.
+# build — compile litter's programs on one tier or both.
+#
+# A program is a top-level `src/<name>.lu` marked `//! member: false`
+# (which, getopt, flock) over the shared module `src/lit/`, with the
+# manifest `src/wolf.pkg` beside them (boreutils' shape).
+#   tools/build [--native|--release|--all|--static] [name...]
+#   --native   the fast default backend  -> target/native/<name>
+#   --release  LLVM with the mid-end on  -> target/release/<name>
+#   --all      both (the default)
+#   --static   the release tier linked with `cc -static` (linux)
+#                                        -> target/static/<name>
+#              the shape PAX runs: wolf has no `--static`, so a `cc` that
+#              adds the flag is put first on PATH for the link. Build it on
+#              a baseline x86-64 glibc (the CI runner's Ubuntu, or an Ubuntu
+#              container).
+# Every build denies warnings.
+set -eu
+LITTER_ROOT=$(cd "$(dirname "$0")/.." && pwd)
+export LITTER_ROOT
+cd "$LITTER_ROOT"
+. tools/lib-toolchain.sh
+
+tiers="native release"
+case "${1:-}" in
+--native) tiers=native; shift ;;
+--release) tiers=release; shift ;;
+--all) shift ;;
+--static) tiers=static; shift ;;
+-*)
+    echo "build: unknown option $1" >&2
+    exit 2
+    ;;
+esac
+names=${*:-which getopt flock}
+
+for tier in $tiers; do
+    mkdir -p "target/$tier"
+    for n in $names; do
+        [ -f "src/$n.lu" ] || { echo "build: no program src/$n.lu" >&2; exit 2; }
+        if [ "$tier" = static ]; then
+            real=$(command -v cc)
+            mkdir -p target/static/bin
+            printf '#!/bin/sh\nexec %s -static "$@"\n' "$real" >target/static/bin/cc
+            chmod +x target/static/bin/cc
+            PATH="$LITTER_ROOT/target/static/bin:$PATH" \
+                "$WOLF" build --release --no-cache --deny-warnings "src/$n.lu" -o "target/static/$n"
+        elif [ "$tier" = release ]; then
+            "$WOLF" build --release --deny-warnings "src/$n.lu" -o "target/$tier/$n"
+        else
+            "$WOLF" build --deny-warnings "src/$n.lu" -o "target/$tier/$n"
+        fi
+        echo "build: target/$tier/$n"
+    done
+done
