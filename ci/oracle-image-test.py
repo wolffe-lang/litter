@@ -351,7 +351,9 @@ class Recipe(unittest.TestCase):
         self.assertIsNotNone(key, 'the image cache key hashes its recipe')
         for part in ("'ci/oracle.Containerfile'", "'ci/build-oracles'", "'ci/oracle-image'", "'litter-oracle.toml'"):
             self.assertIn(part, key.group(1))
-        self.assertIn("if: ${{ steps.image-cache.outputs.cache-hit != 'true' }}", linux[make:save + 60])
+        for what, cache in (('inputs', 'inputs-cache'), ('image', 'image-cache')):
+            self.assertIn("      - name: Save the oracle %s for later runs\n        if: ${{ steps.%s.outputs.cache-hit != 'true' }}\n"
+                          % (what, cache), linux)
 
 
 if __name__ == '__main__':
