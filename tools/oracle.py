@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Byte oracle: litter's programs against the pinned oracles, case by case; no stored answers.
+
+Shape of wolffe-lang/molt 81fa259f tools/oracle.py; own code.
+
+    tools/oracle [--bin-dir target/native] [--only GLOB] [--field DIR]
+    tools/oracle --identity
+
+Each case in tests/cases/*.jsonl (one JSON object a line) has a unique `name`, the `tool` it runs (which,
+getopt or flock) and its `argv` (after argv[0]), and may give `stdin` and `files` ({"text": …} or {"base64":
+…}, optional "mode"; or {"kind": "dir"} or {"kind": "symlink", "target": …}), `env` (added to the base
+environment; a value of null removes a name), `timeout` (seconds, default 10) and `tree: true` to compare the
+directory after the run. Both programs run under the tool's name as argv[0], in fresh, identical directories,
+with PATH=/usr/bin:/bin, LC_ALL=C, TZ=UTC, SHELL=/bin/sh, TERM=dumb and HOME the case's scratch directory.
+stdout, stderr, the status and, for `tree` cases, every entry's type, mode, target and bytes are compared.
+
+tests/divergences.json holds published differences: {name: {rule, case_sha256, oracle, litter}}, each outcome
+as [stdout hex, stderr text, status, tree]. A case agrees, is reviewed (its outcomes equal the entry exactly),
+or differs; a review whose case or outcome moved is stale. Exit 1 on any difference or stale review.
+
+The gate runs in the pinned container (tools/in-container) against /opt/litter-oracle/bin/<tool>, and compares
+no case unless every oracle binary there has its sha256 in litter-oracle.toml and the C library is its
+glibc_line. --identity prints and checks that alone. --field DIR compares with oracles built elsewhere (the
+macOS build of GNU which, say) and never gates.
+"""
+import argparse, base64, fnmatch, hashlib, json, os, pathlib, shutil, stat, subprocess, sys, tomllib
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+ORACLES = pathlib.Path('/opt/litter-oracle')
+TOOLS = ('which', 'getopt', 'flock')
+
+
+def refuse(text):
+    print('oracle: REFUSED: ' + text, flush=True)
+    sys.exit(2)
+
+
+def data(spec):
+    if 'base64' in spec:
+        return base64.b64decode(spec['base64'])
+    return spec.get('text', '').encode()
+
+
+def prepare(work, case):
+    work.mkdir(parents=True)
+    for name, spec in case.get('files', {}).items():
+        dest = work / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        kind = spec.get('kind')
+        if kind == 'dir':
+            dest.mkdir(exist_ok=True)
+        elif kind == 'symlink':
+            dest.symlink_to(spec['target'])
+            continue
+        else:
+            dest.write_bytes(data(spec))
+        dest.chmod(spec.get('mode', 0o755 if kind == 'dir' else 0o644))
+
+
+def tree(work):
+    out = []
+    for path in sorted(work.rglob('*')):
+        st = path.lstat()
+        entry = [str(path.relative_to(work)), oct(stat.S_IMODE(st.st_mode))]
+        if stat.S_ISLNK(st.st_mode):
+            entry += ['symlink', os.readlink(path)]
+        elif stat.S_ISDIR(st.st_mode):
+            entry += ['dir', '']
+        else:
+            try:
+                entry += ['file', path.read_bytes().hex()]
+            except OSError as e:
+                entry += ['file', 'unreadable: ' + e.strerror]
+        out.append(entry)
+    return out
+
+
+def unlock(work):
+    for path in [work] + [p for p in work.rglob('*') if p.is_dir() and not p.is_symlink()]:
+        path.chmod(0o755)
+
+
+def run(binary, case, work):
+    prepare(work, case)
+    env = {'PATH': '/usr/bin:/bin', 'HOME': str(work), 'LC_ALL': 'C', 'TZ': 'UTC', 'SHELL': '/bin/sh', 'TERM': 'dumb'}
+    for k, v in case.get('env', {}).items():
+        if v is None:
+            env.pop(k, None)
+        else:
+            env[k] = v
+    try:
+        r = subprocess.run([case['tool']] + case['argv'], executable=str(binary), cwd=work, env=env,
+                           input=data(case.get('stdin', {})), capture_output=True, timeout=case.get('timeout', 10))
+        outcome = [r.stdout.hex(), r.stderr.decode('latin-1'), r.returncode]
+    except subprocess.TimeoutExpired:
+        outcome = ['', 'HARNESS TIMEOUT', 124]
+    outcome.append(tree(work) if case.get('tree') else None)
+    unlock(work)
+    return outcome
+
+
+def identity():
+    """Every oracle binary at its pinned digest and the C library at its pinned line, or a refusal."""
+    pins = tomllib.loads((ROOT / 'litter-oracle.toml').read_text())
+    if os.environ.get('LITTER_IN_CONTAINER') != '1':
+        refuse('the gate runs in the pinned container (tools/in-container)')
+    for name, spec in pins['oracles'].items():
+        path = ORACLES / 'bin' / name
+        if not path.is_file():
+            refuse('no oracle at %s' % path)
+        with open(path, 'rb') as f:
+            have = hashlib.file_digest(f, 'sha256').hexdigest()
+        if have != spec['sha256']:
+            refuse('%s is not the pinned binary (sha256 %s, pin wants %s)' % (path, have, spec['sha256']))
+        print('oracle: %s %s sha256 %s OK' % (name, spec['what'], have), flush=True)
+    libc = subprocess.check_output(['ldd', '--version']).splitlines()[0].decode()
+    if libc != pins['image']['glibc_line']:
+        refuse('libc identity: %r, pin wants %r' % (libc, pins['image']['glibc_line']))
+    print('oracle: %s OK' % libc, flush=True)
+    return ORACLES / 'bin'
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--bin-dir', default='target/native')
+    ap.add_argument('--only')
+    ap.add_argument('--field', metavar='DIR')
+    ap.add_argument('--identity', action='store_true')
+    a = ap.parse_args()
+    if a.identity:
+        identity()
+        print('oracle: identity OK', flush=True)
+        return 0
+    cases = [json.loads(line) for path in sorted((ROOT / 'tests' / 'cases').glob('*.jsonl'))
+             for line in path.read_text().splitlines() if line.strip()]
+    names = [c['name'] for c in cases]
+    if len(names) != len(set(names)):
+        refuse('two cases share a name')
+    for c in cases:
+        if c.get('tool') not in TOOLS:
+            refuse('case %s names no tool of %s' % (c['name'], ', '.join(TOOLS)))
+    selected = [c for c in cases if not a.only or fnmatch.fnmatchcase(c['name'], a.only)]
+    out = ROOT / 'target' / 'oracle'
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    counts = {'agree': 0, 'reviewed': 0, 'differ': 0, 'stale-review': 0}
+    if not selected:
+        print('oracle: 0 cases: nothing to compare', flush=True)
+        (out / 'summary.json').write_text(json.dumps(dict(counts, cases=0), sort_keys=True) + '\n')
+        return 0
+    ours = (ROOT / a.bin_dir).resolve()
+    for tool in sorted({c['tool'] for c in selected}):
+        if not (ours / tool).is_file():
+            refuse('no litter %s at %s' % (tool, ours / tool))
+    if a.field:
+        reference = pathlib.Path(a.field).resolve()
+    else:
+        reference = identity()
+    reviews = json.loads((ROOT / 'tests' / 'divergences.json').read_text())
+    print('oracle: %s %s against %s, %d cases' % ('FIELD (non-gating)' if a.field else 'GATE', ours, reference,
+                                                  len(selected)), flush=True)
+    for case in selected:
+        name = case['name']
+        work = out / 'work' / name
+        oracle = run(reference / case['tool'], case, work / 'oracle')
+        litter = run(ours / case['tool'], case, work / 'litter')
+        case_sha = hashlib.sha256(json.dumps(case, sort_keys=True).encode()).hexdigest()
+        review = reviews.get(name)
+        if oracle == litter:
+            verdict = 'stale-review' if review else 'agree'
+        elif review and review.get('case_sha256') == case_sha and review.get('oracle') == oracle and review.get('litter') == litter:
+            verdict = 'reviewed'
+        else:
+            verdict = 'stale-review' if review else 'differ'
+        counts[verdict] += 1
+        if verdict != 'agree':
+            (out / 'diffs').mkdir(exist_ok=True)
+            (out / 'diffs' / (name + '.json')).write_text(json.dumps(
+                dict(name=name, verdict=verdict, case_sha256=case_sha, oracle=oracle, litter=litter), indent=1) + '\n')
+            print('%s %s' % (verdict.upper(), name), flush=True)
+    summary = dict(counts, cases=len(selected))
+    (out / 'summary.json').write_text(json.dumps(summary, sort_keys=True) + '\n')
+    print('oracle: %d cases: %d agree, %d reviewed, %d differ, %d stale reviews' % (
+        len(selected), counts['agree'], counts['reviewed'], counts['differ'], counts['stale-review']), flush=True)
+    if a.field:
+        return 0
+    return 1 if counts['differ'] or counts['stale-review'] else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

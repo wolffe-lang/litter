@@ -1,0 +1,10 @@
+#!/bin/sh
+# Adapted from wolffe-lang/molt 81fa259f tools/oracle; own code.
+# The byte differential (tools/oracle.py), in the pinned container; --field
+# runs on the host against oracles built elsewhere and never gates.
+set -eu
+LITTER_ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$LITTER_ROOT"
+case " $* " in *" --field "*) exec python3 -I tools/oracle.py "$@" ;; esac
+if [ "${LITTER_IN_CONTAINER:-}" != 1 ]; then exec tools/in-container tools/oracle "$@"; fi
+exec python3 -I tools/oracle.py "$@"
