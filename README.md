@@ -1,0 +1,65 @@
+# litter
+
+Small Unix utilities in [wolf](https://github.com/wolffe-lang/wolf-lang): `which`,
+`getopt` and `flock`, each compared byte for byte with the tool it stands in for,
+for Linux and for PAX.
+
+| Program | Compared with |
+|---|---|
+| `which` | GNU which 2.26 (and, as a non-gating report, debianutils 5.24's `which`) |
+| `getopt` | util-linux 2.42.4's `getopt` |
+| `flock` | util-linux 2.42.4's `flock` |
+
+## Status
+
+This is the scaffold: the toolchain and oracle pins, the oracle image, the byte
+harness and CI. Each program answers `--help` and `--version` with its own text
+and refuses everything else by name. `tests/cases/` holds no case yet.
+
+## How it is checked
+
+The oracles are built from their release tarballs by `configure` and `make` only
+(debianutils' `which` is a shell script, installed by its name), in one image
+that touches no package archive: `buildpack-deps:noble` (Ubuntu 24.04 with gcc,
+make and python3) pinned by its index digest, plus the three tarballs pinned by
+digest, built with the network off (`ci/oracle.Containerfile`,
+`ci/build-oracles`). `ci/oracle-image` finds each tarball in the CI cache or at
+its mirrors, pulls the base from the first of three registries that serve it,
+and bounds every fetch; an input nobody serves is reported as a fetch failure,
+never as a test result. The built image must hold each oracle at the sha256 in
+`litter-oracle.toml`.
+
+`tools/oracle` runs every case in `tests/cases/` through the oracle and through
+litter, under the tool's own name, with `LC_ALL=C`, and compares standard
+output, standard error, the exit status and, where a case asks, the files left
+behind. A difference is either fixed or published by name in
+`tests/divergences.json` with its exact bytes. The C locale comes first.
+
+## Clean room
+
+litter is written from POSIX, the tools' manuals and `--help`, and black-box
+runs of the pinned builds. No source of GNU which, util-linux, debianutils,
+glibc, busybox, toybox or any BSD's versions of these tools is read.
+
+## Building and testing
+
+    tools/fetch-toolchain     # the pinned wolf, lupin and std, by digest
+    tools/build               # target/{native,release}/{which,getopt,flock}
+    tools/check-test          # unit tests: checked machine, native, lupin
+    tools/check-fmt
+    tools/oracle              # the byte comparison, in the oracle image
+    tools/in-container tools/gate
+
+`tools/in-container` runs a command in the oracle image as the calling user
+(podman by default; `LITTER_ENGINE=docker` for docker), and makes the image
+first when the engine lacks it.
+
+## On PAX
+
+litter is meant to ship on PAX as `/bin/which`, `/bin/getopt` and `/bin/flock`.
+
+## Licence
+
+GPL-3.0-or-later with the wolf Training Data Permission: see `LICENSE` and
+`LICENSE-TRAINING-DATA`. The oracles' tarballs are other projects' releases
+under their own licences, used only as build inputs.
