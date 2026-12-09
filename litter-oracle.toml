@@ -1,0 +1,73 @@
+# litter's behavioural pins. Three oracles, each built from its release tarball by
+# configure and make only (debianutils' which is a shell script, installed by its
+# name), inside one image that touches no package archive: buildpack-deps:noble
+# (Ubuntu 24.04 with gcc, make, libc6-dev and python3) by its index digest, plus
+# the three tarballs by digest, built with the network off (ci/oracle.Containerfile,
+# ci/build-oracles, ci/oracle-image). Nobody reads the oracles' source; the tools
+# build it, and their manuals and --help are the only texts taken from them.
+#
+# Each tarball's digest was read twice on 2026-12-09, from two mirrors that agreed,
+# and its signature checked at the signer's fingerprint when it was pinned; the
+# digest is what a job checks. A job finds each tarball in its cache, else at its
+# mirrors in order, every fetch bounded; an input no source serves is a named fetch
+# failure (exit 75), never a verdict. The base image is pulled by digest from the
+# first registry that answers.
+#
+# The binaries' digests were measured by the first Linux build and its --no-cache
+# rebuild, which agreed. A built or restored image whose identity differs from
+# them is refused by name.
+
+[image]
+base_digest = "sha256:2dbc0876e35c0a654cd04173009caf54e604e45d7e2f1433c3830706f1496149"
+registries = [
+    "docker.io/library/buildpack-deps",
+    "public.ecr.aws/docker/library/buildpack-deps",
+    "mirror.gcr.io/library/buildpack-deps",
+]
+glibc_line = "ldd (Ubuntu GLIBC 2.39-0ubuntu8.12) 2.39"
+libc6 = "2.39-0ubuntu8.12"
+
+[inputs."which-2.26.tar.gz"]
+sha256 = "758dc7d6fb44b9a2812a2884cacc6d19227dd3258d165357381a752cfa94f4b2"
+bytes = 205751
+urls = [
+    "https://mirrors.kernel.org/gnu/which/which-2.26.tar.gz",
+    "https://mirrors.dotsrc.org/gnu/which/which-2.26.tar.gz",
+]
+signing_fingerprint = "8020B2666305EE2FD53E6827C155A4EEE4E527A2"
+
+[inputs."util-linux-2.42.4.tar.xz"]
+sha256 = "fbd62a100ab7bb8746ba0661255c3c48185b1e9021507c624da01fbc696330ec"
+bytes = 10729748
+urls = [
+    "https://mirrors.edge.kernel.org/pub/linux/utils/util-linux/v2.42/util-linux-2.42.4.tar.xz",
+    "https://cdn.kernel.org/pub/linux/utils/util-linux/v2.42/util-linux-2.42.4.tar.xz",
+]
+signing_fingerprint = "B0C64D14301CC6EFAEDF60E4E4B71D5EEC39C284"
+
+[inputs."debianutils_5.24.tar.xz"]
+sha256 = "bf79c301ad48e82ddb09d8c0770f6d44294ee9529ae5e54164072f7bf5c57016"
+bytes = 83012
+urls = [
+    "https://deb.debian.org/debian/pool/main/d/debianutils/debianutils_5.24.tar.xz",
+    "https://mirrors.kernel.org/debian/pool/main/d/debianutils/debianutils_5.24.tar.xz",
+]
+
+[oracles.which]
+what = "GNU which 2.26"
+sha256 = "1de4b7d7804792d8f3f4142b8ad03161809623a779c37a799b25c7c537cedfb1"
+version_line = "GNU which v2.26, Copyright (C) 1999 - 2026 Carlo Wood."
+
+[oracles.dwhich]
+what = "debianutils 5.24's which (a field leg, never a gate)"
+sha256 = "59e7cf8b9bd8711ae1aa6f7bbbd4132b61492409c3afe8e1505225efda1cb8f6"
+
+[oracles.getopt]
+what = "util-linux 2.42.4's getopt"
+sha256 = "976d038ce0e9da6b4b6069fb1d75d8c5e9aa98d5d85c9fd745398f4521fc2677"
+version_line = "getopt from util-linux 2.42.4"
+
+[oracles.flock]
+what = "util-linux 2.42.4's flock"
+sha256 = "350d716ec58021353452cbd6c07bc4cb7da9e5fb3f3d8aee2fbf47bb1aa5d853"
+version_line = "flock from util-linux 2.42.4"
