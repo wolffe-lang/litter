@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Make the oracle image, in which every gate leaf runs, available as `localhost/litter-oracle`.
+
+    ci/oracle-image --cache DIR
+
+1. Restore: DIR/oracle-image.tar is loaded when it is there; the image is then verified (below) and, if it
+   passes, used. A tar that does not load, or an image that fails the check, is dropped and the image built.
+2. Inputs: each tarball in litter-oracle.toml is taken from DIR/inputs/ when its sha256 is the pin's, else from
+   its mirrors in order, two tries each, every fetch bounded (curl --connect-timeout 20 --max-time 120). A
+   fetched file is kept only on its pinned digest and then saved to DIR/inputs/ for the cache. An input that no
+   source serves prints `FETCH-FAILURE <input> tried: <sources>` and the step exits 75.
+3. Base: the base image is pulled by its index digest from each registry in order, each pull bounded at 300 s
+   (timeout, then 30 s to kill). None answering is `FETCH-FAILURE base image tried: <registries>`, exit 75.
+4. Build: ci/oracle.Containerfile with the network off (`--network none`, and `--pull=never` under podman),
+   from a context holding only the recipe, ci/build-oracles and the three checked tarballs.
+5. Verify: the image's /opt/litter-oracle/identity.txt must name each binary at its pinned sha256 and the C
+   library at glibc_line; a difference is `FAIL oracle-image identity …`, exit 1, and nothing is saved.
+6. Save: the verified image to DIR/oracle-image.tar.
+
+A fetch failure is not run, never a verdict on code: the job writes `::error title=Oracle input fetch
+failure::…` and no gate leaf runs. The engine is $LITTER_ENGINE (default docker). For the tests:
+$LITTER_PINS names another pins file; $LITTER_FETCH_CONNECT, $LITTER_FETCH_MAX and $LITTER_PULL_TIMEOUT
+shorten the bounds. Own code; the restore-build-save shape is molt 81fa259f's ci/oracle-image.
+"""
+import argparse
+import hashlib
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+TAG = 'localhost/litter-oracle'
+TRIES = 2
+
+
+def pins():
+    return tomllib.loads(pathlib.Path(os.environ.get('LITTER_PINS', ROOT / 'litter-oracle.toml')).read_text())
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def fetch_failure(what, tried):
+    say('::error title=Oracle input fetch failure::%s: no source served it (tried: %s); no gate leaf ran.'
+        % (what, ', '.join(tried)))
+    say('FETCH-FAILURE %s tried: %s' % (what, ' '.join(tried)))
+    say('This is a fetch failure, not a gate verdict: no gate leaf ran.')
+    return 75
+
+
+def digest(path):
+    with open(path, 'rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def inputs(p, cache, ctx):
+    """Each tarball into ctx/inputs/ by its digest; 0, or 75 after naming the input no source served."""
+    store = cache / 'inputs'
+    store.mkdir(parents=True, exist_ok=True)
+    out = ctx / 'inputs'
+    out.mkdir(parents=True)
+    connect = os.environ.get('LITTER_FETCH_CONNECT', '20')
+    limit = os.environ.get('LITTER_FETCH_MAX', '120')
+    sums = []
+    for name, spec in p['inputs'].items():
+        want = spec['sha256']
+        kept = store / name
+        if kept.is_file() and digest(kept) == want:
+            shutil.copyfile(kept, out / name)
+            say('oracle-image: %s from the cache' % name)
+        else:
+            tried = []
+            for url in spec['urls']:
+                tried.append(url)
+                for attempt in range(1, TRIES + 1):
+                    part = out / (name + '.part')
+                    part.unlink(missing_ok=True)
+                    r = subprocess.run(['curl', '-fsSL', '--connect-timeout', connect, '--max-time', limit,
+                                        '-o', str(part), url], capture_output=True, text=True)
+                    if r.returncode == 0 and part.is_file() and digest(part) == want:
+                        os.replace(part, out / name)
+                        break
+                    why = 'curl exit %d' % r.returncode if r.returncode else 'sha256 %s, pin wants %s' % (
+                        digest(part) if part.is_file() else 'none', want)
+                    say('oracle-image: %s from %s, try %d: %s' % (name, url, attempt, why))
+                    part.unlink(missing_ok=True)
+                if (out / name).is_file():
+                    break
+            if not (out / name).is_file():
+                return fetch_failure(name, tried)
+            shutil.copyfile(out / name, kept)
+            say('oracle-image: %s from %s, sha256 OK' % (name, tried[-1]))
+        sums.append('%s  %s\n' % (want, name))
+    (out / 'SHA256SUMS').write_text(''.join(sums))
+    return 0
+
+
+def pull_base(engine, p):
+    """-> (0, the pulled reference) or (75, None) after naming the failure."""
+    tried = []
+    bound = os.environ.get('LITTER_PULL_TIMEOUT', '300')
+    for registry in p['image']['registries']:
+        ref = '%s@%s' % (registry, p['image']['base_digest'])
+        tried.append(registry)
+        r = subprocess.run(['timeout', '--kill-after=30', bound, engine, 'pull', ref],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        if r.returncode == 0:
+            say('oracle-image: base %s served by %s' % (p['image']['base_digest'], registry))
+            return 0, ref
+        say('oracle-image: base from %s: exit %d %s' % (registry, r.returncode, (r.stderr or '').strip()[-200:]))
+    return fetch_failure('base image', tried), None
+
+
+def identity_problems(engine, p):
+    """The image's identity.txt against the pins: [] when every line holds."""
+    r = subprocess.run([engine, 'run', '--rm', '--network', 'none', TAG, 'cat', '/opt/litter-oracle/identity.txt'],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        return ['identity.txt unreadable (exit %d)' % r.returncode]
+    have = {}
+    for line in r.stdout.splitlines():
+        words = line.split(' ', 2)
+        if len(words) == 3 and words[0] == 'sha256':
+            have[words[1]] = words[2]
+        elif line.startswith('libc '):
+            have['libc'] = line[5:]
+    bad = []
+    for name, spec in p['oracles'].items():
+        if have.get(name) != spec['sha256']:
+            bad.append('%s sha256 %s, pin wants %s' % (name, have.get(name, 'absent'), spec['sha256']))
+    if have.get('libc') != p['image']['glibc_line']:
+        bad.append('libc %r, pin wants %r' % (have.get('libc'), p['image']['glibc_line']))
+    return bad
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--cache', type=pathlib.Path, required=True)
+    args = parser.parse_args()
+    engine = os.environ.get('LITTER_ENGINE', 'docker')
+    p = pins()
+    args.cache.mkdir(parents=True, exist_ok=True)
+    saved = args.cache / 'oracle-image.tar'
+    if saved.is_file():
+        loaded = subprocess.run([engine, 'load', '-i', str(saved)])
+        if loaded.returncode == 0 and subprocess.run([engine, 'image', 'inspect', TAG],
+                                                     stdout=subprocess.DEVNULL).returncode == 0:
+            bad = identity_problems(engine, p)
+            if not bad:
+                say('oracle-image: restored %s from the cache; identity OK' % TAG)
+                return 0
+            say('oracle-image: the cached image fails its identity (%s); building it instead' % '; '.join(bad))
+        else:
+            say('oracle-image: the cached image did not load; building it instead')
+        saved.unlink()
+    with tempfile.TemporaryDirectory(prefix='litter-oracle-ctx.') as tmp:
+        ctx = pathlib.Path(tmp)
+        rc = inputs(p, args.cache, ctx)
+        if rc:
+            return rc
+        rc, base = pull_base(engine, p)
+        if rc:
+            return rc
+        shutil.copyfile(ROOT / 'ci' / 'oracle.Containerfile', ctx / 'oracle.Containerfile')
+        shutil.copyfile(ROOT / 'ci' / 'build-oracles', ctx / 'build-oracles')
+        offline = ['--network', 'none'] + (['--pull=never'] if 'podman' in os.path.basename(engine) else [])
+        build = subprocess.run([engine, 'build'] + offline + ['--build-arg', 'BASE=' + base, '-t', TAG,
+                                '-f', str(ctx / 'oracle.Containerfile'), str(ctx)])
+        if build.returncode != 0:
+            say('FAIL oracle-image: %s build exited %d with every input present (not a fetch failure)'
+                % (engine, build.returncode))
+            return 1
+    bad = identity_problems(engine, p)
+    if bad:
+        for b in bad:
+            say('FAIL oracle-image identity %s' % b)
+        return 1
+    say('oracle-image: built %s offline; identity OK' % TAG)
+    partial = saved.with_suffix('.partial')
+    if subprocess.run([engine, 'save', '-o', str(partial), TAG]).returncode != 0:
+        say('oracle-image: saving %s for the cache failed, so the next run builds again' % TAG)
+        partial.unlink(missing_ok=True)
+        return 0
+    os.replace(partial, saved)
+    say('oracle-image: saved %s for the cache' % TAG)
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        raise SystemExit(main())
+    except OSError as error:
+        say('FAIL oracle-image: ' + str(error))
+        raise SystemExit(1)
