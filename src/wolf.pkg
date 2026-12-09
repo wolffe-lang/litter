@@ -1,0 +1,7 @@
+// litter: which, getopt and flock in wolf. No dependency but wolf-std.
+pkg {
+    name: "litter",
+    version: "0.1.0",
+    edition: "1",
+    capabilities: [env, fs],
+}

@@ -1,0 +1,7 @@
+//! member: false
+//! `getopt` in wolf, compared byte for byte with util-linux 2.42.4's getopt.
+//! Clean room: its manual, its --help and black-box runs of the pinned build.
+
+use lit
+
+fn main() -> int { lit.run("getopt", env_arg0(), env_args_bytes()) }

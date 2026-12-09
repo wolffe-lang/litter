@@ -1,0 +1,24 @@
+//! member: false
+
+use lit
+
+fn main() {
+    assert(lit.action(["which".bytes()]) == "usage")
+    assert(lit.action(List[List[byte]]()) == "usage")
+    assert(lit.action(["which".bytes(), "--help".bytes()]) == "help")
+    assert(lit.action(["flock".bytes(), "--version".bytes()]) == "version")
+    assert(lit.action(["getopt".bytes(), "--help".bytes(), "x".bytes()]) == "refuse")
+    assert(lit.action(["flock".bytes(), "lk".bytes(), "true".bytes()]) == "refuse")
+    assert(lit.action(["which".bytes(), "--he".bytes()]) == "refuse")
+    assert(lit.version_lines("getopt")[0] == "getopt (litter) 0.1.0")
+    assert(lit.usage_lines("which", "/bin/which")[0] == "Usage: /bin/which [options] [--] COMMAND [...]")
+    assert(lit.usage_lines("getopt", "getopt")[2] == "       getopt [options] -o|--options <optstring> [options] [--] <parameters>")
+    assert(lit.usage_lines("flock", "flock").len == 9)
+    assert(lit.usage_status("which") == 255)
+    assert(lit.usage_status("getopt") == 2)
+    assert(lit.usage_status("flock") == 64)
+    assert(lit.refusal("flock", "./flock", ["flock".bytes(), "-n".bytes()]) == "./flock: not in this build of litter's flock: -n")
+    var odd = List[byte]()
+    (mut odd).push(255 as byte)
+    assert(lit.refusal("which", "which", ["which".bytes(), odd]) == "which: not in this build of litter's which: (an argument that is not UTF-8)")
+}
