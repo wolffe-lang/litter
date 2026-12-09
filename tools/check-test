@@ -1,6 +1,6 @@
 #!/bin/sh
 # Adapted from wolffe-lang/molt 81fa259f tools/check-test (itself from scent bc3be25a and aspen 476edee3); own code.
-# check-test — the unit tests (src/*_test.lu), on all three of wolf's lanes.
+# check-test — the unit tests (src/*_test.lu), on all three of wolf's engines.
 #
 #   tools/check-test
 #
