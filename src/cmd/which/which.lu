@@ -118,7 +118,7 @@ pub fn main(arg0: str, argv: List[List[byte]]) -> int {
             } else if k == "skip-dot" {
                 want.skip_dot = true
             } else if k == "show-dot" {
-                want.show_dot = !quiet_right
+                want.show_dot = false
             } else if k == "skip-tilde" {
                 want.skip_tilde = true
             } else if k == "show-tilde" {
