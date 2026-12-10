@@ -1,0 +1,7 @@
+{"argv": ["-o", "", "-l", "foo\tbar", "--", "--bar"], "name": "getopt-n18-l-tab", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foo\nbar", "--", "--bar"], "name": "getopt-n18-l-newline", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foo\u000bbar", "--", "--bar"], "name": "getopt-n18-l-vtab", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foo,,bar", "--", "--bar"], "name": "getopt-n18-l-double-comma", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foo,:,bar", "--", "--bar"], "name": "getopt-n18-l-colon-item", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "::", "--", "x"], "name": "getopt-n18-l-colons-only", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "a:b", "--", "--a:b"], "name": "getopt-n18-l-colon-name", "tool": "getopt"}
