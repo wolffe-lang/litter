@@ -342,7 +342,10 @@ fn is_word(b: List[byte], s: str) -> bool {
 
 /// The bytes of `a`, then those of `b`.
 pub fn join(a: List[byte], b: List[byte]) -> List[byte] {
-    var out = copy a
+    var out = List[byte]()
+    for x in a {
+        (mut out).push(x)
+    }
     for x in b {
         (mut out).push(x)
     }
