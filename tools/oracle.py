@@ -135,6 +135,16 @@ def identity():
     return ORACLES / 'bin'
 
 
+def clash(names):
+    """The first two names that differ only in case, or None."""
+    seen = {}
+    for n in names:
+        if n.lower() in seen and seen[n.lower()] != n:
+            return '%s and %s' % (seen[n.lower()], n)
+        seen.setdefault(n.lower(), n)
+    return None
+
+
 def self_test():
     """The harness's own rows, with two stand-in programs that print where they are and what they got."""
     import tempfile
@@ -158,6 +168,8 @@ def self_test():
         rows.append(('HOME is the case directory', 'home=$D' in out))
         unset = run(prog, dict(case, name='self-unset', env={'TZ': None}), t / 'w3' / 'oracle')
         rows.append(('a null env value removes the name', 'tz=1' in out and 'tz=0' in bytes.fromhex(unset[0]).decode()))
+    rows.append(('names that differ only in case are caught', clash(['which-opt-v', 'which-opt-V']) is not None
+                 and clash(['which-opt-v-lower', 'which-opt-v-upper']) is None))
     bad = 0
     for what, ok in rows:
         print('%s oracle-self-test %s' % ('PASS' if ok else 'FAIL', what), flush=True)
@@ -185,6 +197,9 @@ def main():
     names = [c['name'] for c in cases]
     if len(names) != len(set(names)):
         refuse('two cases share a name')
+    folded = clash(names)
+    if folded:
+        refuse('cases %s differ only in case, which a case-insensitive disk folds into one directory' % folded)
     for c in cases:
         if c.get('tool') not in TOOLS:
             refuse('case %s names no tool of %s' % (c['name'], ', '.join(TOOLS)))
