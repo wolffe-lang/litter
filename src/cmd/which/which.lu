@@ -182,14 +182,19 @@ pub fn main(arg0: str, argv: List[List[byte]]) -> int {
             if first.len > 0 && !first.contains("/") {
                 let _ = search(first, w, want, "\t")
             }
-            continue
-        }
-        let f = find_def(copy functions, n)
-        if f >= 0 {
-            for line in copy functions[f].lines {
-                print(line)
+            // with --all the name is looked up in PATH as well, and a miss
+            // counts (card L2: `-a` on an alias still reports `no ll in`)
+            if !want.all {
+                continue
             }
-            continue
+        } else {
+            let f = find_def(copy functions, n)
+            if f >= 0 {
+                for line in copy functions[f].lines {
+                    print(line)
+                }
+                continue
+            }
         }
         if !find(n, w, want) {
             if n.contains("/") {
