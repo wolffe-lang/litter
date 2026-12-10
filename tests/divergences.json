@@ -1,1 +1,18 @@
-{}
+{
+ "which-no-args": {
+  "case_sha256": "58ca666a036ffe71855141baef28a88f24382c889ab34af3f251a1e2c00716a2",
+  "litter": [
+   "",
+   "Usage: which [options] [--] COMMAND [...]\nWrite the full path of each COMMAND found in PATH to standard output.\n\n  -a, --all      print every match in PATH, not only the first\n      --help     display this help and exit\n  -v, -V, --version  output version information and exit\n\nThe status is the number of COMMANDs not found.\nlitter home page: <https://github.com/wolffe-lang/litter>.\n",
+   255,
+   null
+  ],
+  "oracle": [
+   "",
+   "Usage: which [options] [--] COMMAND [...]\nWrite the full path of COMMAND(s) to standard output.\n\n  --version, -[vV] Print version and exit successfully.\n  --help,          Print this help and exit successfully.\n  --skip-dot       Skip directories in PATH that start with a dot.\n  --skip-tilde     Skip directories in PATH that start with a tilde.\n  --show-dot       Don't expand a dot to current directory in output.\n  --show-tilde     Output a tilde for HOME directory for non-root.\n  --tty-only       Stop processing options on the right if not on tty.\n  --all, -a        Print all matches in PATH, not just the first\n  --read-alias, -i Read list of aliases from stdin.\n  --skip-alias     Ignore option --read-alias; don't read stdin.\n  --read-functions Read shell functions from stdin.\n  --skip-functions Ignore option --read-functions; don't read stdin.\n\nRecommended use is to write the output of (alias; declare -f) to standard\ninput, so that which can show aliases and shell functions. See which(1) for\nexamples.\n\nIf the options --read-alias and/or --read-functions are specified then the\noutput can be a full alias or function definition, optionally followed by\nthe full path of each command used inside of those.\n\nReport bugs to <which-bugs@gnu.org>.\n",
+   255,
+   null
+  ],
+  "rule": "litter's usage text is its own: it describes litter's which and where litter lives, not GNU which's options and bug address. The status (255) and the stream (standard error) are GNU's."
+ }
+}
