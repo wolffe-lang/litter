@@ -48,11 +48,12 @@ glibc, busybox, toybox or any BSD's versions of these tools is read.
     tools/check-test          # unit tests: checked machine, native, lupin
     tools/check-fmt
     tools/oracle              # the byte comparison, in the oracle image
-    tools/in-container tools/gate
+    tools/gate                # all of the above
 
-`tools/in-container` runs a command in the oracle image as the calling user
-(podman by default; `LITTER_ENGINE=docker` for docker), and makes the image
-first when the engine lacks it.
+litter builds on the host: its release tier needs clang, which the oracle
+image does not hold. `tools/in-container` runs a command in the oracle image as
+the calling user (podman by default; `LITTER_ENGINE=docker` for docker), and
+makes the image first when the engine lacks it.
 
 ## On PAX
 
