@@ -1,0 +1,7 @@
+{"argv": ["-o", "ab", "--", "x", "-a", "y", "-b", "z"], "name": "getopt-permute", "tool": "getopt"}
+{"argv": ["-o", "+ab", "--", "x", "-a"], "name": "getopt-plus-prefix", "tool": "getopt"}
+{"argv": ["-o", "-ab", "--", "x", "-a", "y"], "name": "getopt-minus-prefix", "tool": "getopt"}
+{"argv": ["-o", "ab", "--", "x", "-a"], "env": {"POSIXLY_CORRECT": "1"}, "name": "getopt-posixly-correct", "tool": "getopt"}
+{"argv": ["-o", "a", "--", "-a", "--", "-a"], "name": "getopt-double-dash-in-args", "tool": "getopt"}
+{"argv": ["-o", "a", "--", "-", "-a"], "name": "getopt-lone-dash", "tool": "getopt"}
+{"argv": ["-o", "a", "--", "-a", "x", "-n", "y"], "name": "getopt-option-after-params", "tool": "getopt"}
