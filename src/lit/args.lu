@@ -22,11 +22,14 @@ pub struct Long {
 /// letters, a `:` after one that takes an argument, `::` after one whose
 /// argument is optional; first, `+` (options end at the first operand) or
 /// `-` (operands come back in place), then `:` (say nothing about errors).
+/// `keep_unknown` is getopt(1)'s `-U`: an error event takes the next word
+/// as its `arg` when that word does not start with `-`.
 pub struct Spec {
     short: List[byte],
     longs: List[Long],
     long_only: bool,
     posixly: bool,
+    keep_unknown: bool,
 }
 
 /// The kind of an option event.
@@ -39,13 +42,16 @@ pub fn kind_in_place() -> int { 2 }
 pub fn kind_error() -> int { 3 }
 
 /// One event. For an option, `key` is its letter or its long name in full
-/// (`long` says which), and `arg` its argument when `given`. For an error,
+/// (`long` says which), `takes` its rule (0 no argument, 1 one, 2 an
+/// optional one) and `arg` its argument when `given`. For an error,
 /// `message` is getopt_long's text and `word` the argument it was read in;
-/// `quiet` is set when the optstring's `:` silences it.
+/// `quiet` is set when the optstring's `:` silences it, and under
+/// `keep_unknown` `arg` is the word it took, when `given`.
 pub struct Event {
     kind: int,
     key: List[byte],
     long: bool,
+    takes: int,
     arg: List[byte],
     given: bool,
     message: List[byte],
@@ -67,7 +73,13 @@ pub fn long(name: str, has_arg: int) -> Long {
 
 /// A spec from an optstring and long options.
 pub fn spec(short: str, longs: List[Long]) -> Spec {
-    Spec { short: short.bytes(), longs: copy longs, long_only: false, posixly: false }
+    Spec {
+        short: short.bytes(),
+        longs: copy longs,
+        long_only: false,
+        posixly: false,
+        keep_unknown: false,
+    }
 }
 
 /// Parse argv (argv[0] first, never read) against `s`.
@@ -98,7 +110,7 @@ pub fn parse(s: Spec, argv: List[List[byte]]) -> Parsed {
         } else if w.len > 1 && w[0] as int == 45 {
             i = option_word(s, argv, i, w, quiet, mut p)
         } else if mode == 2 {
-            (mut p.events).push(ev(kind_in_place(), w, false, List[byte](), false))
+            (mut p.events).push(ev(kind_in_place(), w, false, 0, List[byte](), false))
         } else {
             (mut p.operands).push(w)
             if mode == 1 {
@@ -154,20 +166,20 @@ fn short_word(
         (mut key).push(c as byte)
         if rule < 0 {
             let m = cat3("invalid option -- '", copy key, "'")
-            (mut p.events).push(err(key, false, m, copy w, quiet))
+            i = err(s, argv, i, key, false, m, copy w, quiet, off == w.len, mut p)
         } else if rule == 0 {
-            (mut p.events).push(ev(kind_option(), key, false, List[byte](), false))
+            (mut p.events).push(ev(kind_option(), key, false, 0, List[byte](), false))
         } else if off < w.len {
-            (mut p.events).push(ev(kind_option(), key, false, sub(copy w, off, w.len), true))
+            (mut p.events).push(ev(kind_option(), key, false, rule, sub(copy w, off, w.len), true))
             off = w.len
         } else if rule == 2 {
-            (mut p.events).push(ev(kind_option(), key, false, List[byte](), false))
+            (mut p.events).push(ev(kind_option(), key, false, 2, List[byte](), false))
         } else if i < argv.len {
-            (mut p.events).push(ev(kind_option(), key, false, copy argv[i], true))
+            (mut p.events).push(ev(kind_option(), key, false, 1, copy argv[i], true))
             i += 1
         } else {
             let m = cat3("option requires an argument -- '", copy key, "'")
-            (mut p.events).push(err(key, false, m, copy w, quiet))
+            i = err(s, argv, i, key, false, m, copy w, quiet, true, mut p)
         }
     }
     i
@@ -191,8 +203,7 @@ fn long_word(
     let k = find_long(s, copy name)
     if k == -1 {
         let m = cat3("unrecognized option '", copy w, "'")
-        (mut p.events).push(err(name, true, m, w, quiet))
-        return i
+        return err(s, argv, i, name, true, m, w, quiet, true, mut p)
     }
     if k == -2 {
         var m = cat3("option '", join(copy prefix, copy name), "' is ambiguous; possibilities:")
@@ -201,26 +212,24 @@ fn long_word(
                 m = join(m, cat3(" '", join(copy prefix, copy o.name), "'"))
             }
         }
-        (mut p.events).push(err(name, true, m, w, quiet))
-        return i
+        return err(s, argv, i, name, true, m, w, quiet, true, mut p)
     }
     let o = copy s.longs[k]
     let full = join(copy prefix, copy o.name)
     if o.has_arg == 0 && has_eq {
         let m = cat3("option '", full, "' doesn't allow an argument")
-        (mut p.events).push(err(copy o.name, true, m, w, quiet))
+        i = err(s, argv, i, copy o.name, true, m, w, quiet, true, mut p)
     } else if has_eq {
-        (mut p.events).push(
-            ev(kind_option(), copy o.name, true, sub(copy body, name.len + 1, body.len), true),
-        )
+        let arg = sub(copy body, name.len + 1, body.len)
+        (mut p.events).push(ev(kind_option(), copy o.name, true, o.has_arg, arg, true))
     } else if o.has_arg == 1 && i < argv.len {
-        (mut p.events).push(ev(kind_option(), copy o.name, true, copy argv[i], true))
+        (mut p.events).push(ev(kind_option(), copy o.name, true, 1, copy argv[i], true))
         i += 1
     } else if o.has_arg == 1 {
         let m = cat3("option '", full, "' requires an argument")
-        (mut p.events).push(err(copy o.name, true, m, w, quiet))
+        i = err(s, argv, i, copy o.name, true, m, w, quiet, true, mut p)
     } else {
-        (mut p.events).push(ev(kind_option(), copy o.name, true, List[byte](), false))
+        (mut p.events).push(ev(kind_option(), copy o.name, true, o.has_arg, List[byte](), false))
     }
     i
 }
@@ -272,11 +281,12 @@ fn find_long(s: Spec, name: List[byte]) -> int {
     found
 }
 
-fn ev(kind: int, key: List[byte], long: bool, arg: List[byte], given: bool) -> Event {
+fn ev(kind: int, key: List[byte], long: bool, takes: int, arg: List[byte], given: bool) -> Event {
     Event {
         kind: kind,
         key: copy key,
         long: long,
+        takes: takes,
         arg: copy arg,
         given: given,
         message: List[byte](),
@@ -285,17 +295,41 @@ fn ev(kind: int, key: List[byte], long: bool, arg: List[byte], given: bool) -> E
     }
 }
 
-fn err(key: List[byte], long: bool, message: List[byte], word: List[byte], quiet: bool) -> Event {
-    Event {
+/// Adds an error event read in `word`; under `keep_unknown`, when the
+/// error ends the word (`ends`), it takes the next word unless that starts
+/// with `-`. Answers the index of the next word to read.
+fn err(
+    s: Spec,
+    argv: List[List[byte]],
+    next: int,
+    key: List[byte],
+    long: bool,
+    message: List[byte],
+    word: List[byte],
+    quiet: bool,
+    ends: bool,
+    mut p: Parsed,
+) -> int {
+    var i = next
+    var arg = List[byte]()
+    var given = false
+    if s.keep_unknown && ends && i < argv.len && !(argv[i].len > 0 && argv[i][0] as int == 45) {
+        arg = copy argv[i]
+        given = true
+        i += 1
+    }
+    (mut p.events).push(Event {
         kind: kind_error(),
         key: copy key,
         long: long,
-        arg: List[byte](),
-        given: false,
+        takes: 0,
+        arg: arg,
+        given: given,
         message: copy message,
         word: copy word,
         quiet: quiet,
-    }
+    })
+    i
 }
 
 /// The bytes of `b` from `from` up to `to`.
