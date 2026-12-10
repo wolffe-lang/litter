@@ -85,18 +85,28 @@ def unlock(work):
         path.chmod(0o755)
 
 
+def masked(out, work):
+    """out with the case directory's path, as given and resolved, written back as `$D` (longest first)."""
+    for path in sorted({str(work), str(work.resolve())}, key=len, reverse=True):
+        out = out.replace(path.encode(), b'$D')
+    return out
+
+
 def run(binary, case, work):
     prepare(work, case)
+    here = lambda v: v.replace('$D', str(work))
     env = {'PATH': '/usr/bin:/bin', 'HOME': str(work), 'LC_ALL': 'C', 'TZ': 'UTC', 'SHELL': '/bin/sh', 'TERM': 'dumb'}
     for k, v in case.get('env', {}).items():
         if v is None:
             env.pop(k, None)
         else:
-            env[k] = v
+            env[k] = here(v)
+    cwd = work / case.get('cwd', '.')
     try:
-        r = subprocess.run([case['tool']] + case['argv'], executable=str(binary), cwd=work, env=env,
-                           input=data(case.get('stdin', {})), capture_output=True, timeout=case.get('timeout', 10))
-        outcome = [r.stdout.hex(), r.stderr.decode('latin-1'), r.returncode]
+        r = subprocess.run([case['tool']] + [here(a) for a in case['argv']], executable=str(binary), cwd=cwd,
+                           env=env, input=data(case.get('stdin', {})), capture_output=True,
+                           timeout=case.get('timeout', 10))
+        outcome = [masked(r.stdout, work).hex(), masked(r.stderr, work).decode('latin-1'), r.returncode]
     except subprocess.TimeoutExpired:
         outcome = ['', 'HARNESS TIMEOUT', 124]
     outcome.append(tree(work) if case.get('tree') else None)
