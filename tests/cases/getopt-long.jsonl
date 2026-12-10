@@ -1,0 +1,14 @@
+{"argv": ["-o", "", "-l", "foo,bar:,baz::", "--", "--foo", "--bar", "x", "--bar=y", "--baz", "--baz=z"], "name": "getopt-long-basic", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foobar,baz", "--", "--foo", "--ba"], "name": "getopt-long-abbrev", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foobar,foobaz", "--", "--foob"], "name": "getopt-long-ambiguous", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foo,foobar", "--", "--foo"], "name": "getopt-long-exact-beats-abbrev", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foo", "--", "--nope"], "name": "getopt-long-unknown", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foo", "--", "--foo=x"], "name": "getopt-long-noarg-given", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "bar:", "--", "--bar"], "name": "getopt-long-reqarg-missing", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "baz::", "--", "--baz", "value"], "name": "getopt-long-optarg-separate", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "bar:", "--", "--bar=", "--bar", ""], "name": "getopt-long-empty-value", "tool": "getopt"}
+{"argv": ["-o", "a", "-l", "foo", "-l", "bar", "--", "--bar", "--foo", "-a"], "name": "getopt-long-in-options-repeat", "tool": "getopt"}
+{"argv": ["-o", "a", "--longoptions=foo,bar", "--options=b", "--", "-b", "--foo"], "name": "getopt-long-comma-list", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "", "--", "--x"], "name": "getopt-long-dash-only", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foo,", "--", "--foo"], "name": "getopt-long-trailing-comma", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foo bar", "--", "--foo", "--bar"], "name": "getopt-long-whitespace", "tool": "getopt"}
