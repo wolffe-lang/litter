@@ -141,19 +141,23 @@ jobs:
         with:
           path: ${{ runner.temp }}/oracle-image
           key: ${{ steps.image-cache.outputs.cache-primary-key }}
-      - name: Stage the digest-pinned toolchain; check the oracles' identity
-        run: tools/in-container bash -c 'tools/fetch-toolchain && python3 -I tools/oracle.py --identity'
+      # litter builds on the runner, whose clang the release tier needs; the oracle
+      # image holds the oracles and no clang. The comparison runs in the image.
+      - name: Check the oracles' identity in the image
+        run: tools/in-container python3 -I tools/oracle.py --identity
+      - name: Stage the digest-pinned toolchain
+        run: tools/fetch-toolchain
       - name: Format and both compiler tiers
-        run: tools/in-container bash -c 'tools/check-fmt && tools/build --all'
+        run: tools/check-fmt && tools/build --all
       - name: Checked tests with explicit native-fallback reruns, native and lupin
         if: ${{ !cancelled() }}
-        run: tools/in-container tools/check-test
+        run: tools/check-test
       - name: The oracles, native
         if: ${{ !cancelled() }}
-        run: tools/in-container tools/oracle --bin-dir target/native
+        run: tools/oracle --bin-dir target/native
       - name: The oracles, release
         if: ${{ !cancelled() }}
-        run: tools/in-container tools/oracle --bin-dir target/release
+        run: tools/oracle --bin-dir target/release
       - name: Retain the byte diffs and unit rows
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

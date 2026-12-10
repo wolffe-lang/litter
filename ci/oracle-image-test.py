@@ -343,7 +343,7 @@ class Recipe(unittest.TestCase):
         restore = linux.index('uses: actions/cache/restore@v4')
         make = linux.index('python3 -I ci/oracle-image --cache')
         save = linux.index('uses: actions/cache/save@v4')
-        stage = linux.index('tools/fetch-toolchain && python3 -I tools/oracle.py --identity')
+        stage = linux.index('tools/in-container python3 -I tools/oracle.py --identity')
         self.assertLess(restore, make)
         self.assertLess(make, save)
         self.assertLess(save, stage, 'the restored or built image is verified again by the staging step after it')
