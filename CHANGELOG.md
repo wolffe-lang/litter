@@ -2,6 +2,9 @@
 
 ## Unreleased — 0.1.0
 
+- `which`: GNU which 2.26's search and options over one option parser shared
+  by all three programs, with 57 hand rows; its usage, help and version texts
+  are litter's own.
 - The scaffold: the pinned toolchain (wolf 0.2.45, lupin 0.1.63, wolf-std
   20e8daba) and oracles (GNU which 2.26, util-linux 2.42.4's getopt and flock,
   debianutils 5.24's which), the oracle image built with no package archive and
