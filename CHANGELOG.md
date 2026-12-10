@@ -7,3 +7,5 @@
   debianutils 5.24's which), the oracle image built with no package archive and
   the network off, the byte harness, and CI. `which`, `getopt` and `flock`
   answer `--help` and `--version`; no other option or operand works yet.
+- The oracle image takes its three tarballs from the CI cache, then from the
+  `oracle-inputs` branch at a pinned commit, then from their mirrors.
