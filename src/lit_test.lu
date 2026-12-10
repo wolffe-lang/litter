@@ -19,7 +19,7 @@ fn main() {
         lit.usage_lines("getopt", "getopt")[2] ==
             "       getopt [options] -o|--options <optstring> [options] [--] <parameters>",
     )
-    assert(lit.usage_lines("flock", "flock").len == 9)
+    assert(lit.usage_lines("flock", "flock").len == 19)
     assert(lit.usage_status("which") == 255)
     assert(lit.usage_status("getopt") == 2)
     assert(lit.usage_status("flock") == 64)
