@@ -1,11 +1,24 @@
 //! which — GNU which 2.26's search, as card L1 measured it on Linux:
 //! each name without a `/` looked up along PATH in order, the first
 //! regular file this process may execute printed (every one with `-a`),
-//! each as an absolute path; a name with a `/` checked as given. A miss
-//! prints `ARGV0: no NAME in (PATH)` on stderr, with PATH as it was set
-//! (`(null)` when unset), and the status is the number of names missed.
-//! Options are parsed by the one parser (src/lit/args.lu) with
-//! getopt_long's rules; a bad option is reported and the run goes on.
+//! each as an absolute path with `.` and `..` resolved; a name with a `/`
+//! checked as given. A miss prints `ARGV0: no NAME in (PATH)` on stderr,
+//! with PATH as it was set (`(null)` when unset), and the status is the
+//! number of names missed. Options are parsed by the one parser
+//! (src/lit/args.lu) with getopt_long's rules; a bad option is reported
+//! and the run goes on.
+//!
+//! The options, as measured: `--skip-dot` passes over PATH elements that
+//! start with a dot; `--show-dot` prints a match found through a dot
+//! element as `./…`; `--skip-tilde` passes over elements that start with
+//! `~` or with HOME; `--show-tilde` prints a match under HOME as `~/…`
+//! (not for root); `--read-alias` (`-i`) and `--read-functions` read
+//! `alias` lines and `declare -f` output from stdin, and a name that is an
+//! alias prints the alias, then each match of its first word after a tab,
+//! while a name that is a function prints the function; `--skip-alias`
+//! and `--skip-functions` cancel them. `--tty-only`: when standard output
+//! is no terminal, a `--show-dot` or `--show-tilde` to its right is
+//! ignored (one measured row: `--read-alias` to its right still applies).
 //!
 //! Clean room: GNU which's --help and manual, and black-box runs of the
 //! pinned build. Its source is not read.
@@ -15,7 +28,31 @@ use lit
 /// What one run asks for.
 struct Want {
     all: bool,
+    skip_dot: bool,
+    show_dot: bool,
+    skip_tilde: bool,
+    show_tilde: bool,
+    read_alias: bool,
+    skip_alias: bool,
+    read_functions: bool,
+    skip_functions: bool,
     names: List[List[byte]],
+}
+
+/// Where the search looks and how it shows what it finds.
+struct Where {
+    path: EnvVal,
+    cwd: str,
+    home: str,
+    root: bool,
+}
+
+/// An alias or a function read from stdin: its name, the lines it prints,
+/// and (an alias) the first word of its value.
+struct Def {
+    name: str,
+    lines: List[str],
+    first: str,
 }
 
 fn options() -> lit.Spec {
@@ -46,7 +83,19 @@ pub fn main(arg0: str, argv: List[List[byte]]) -> int {
         name = "which"
     }
     let p = lit.parse(options(), argv)
-    var want = Want { all: false, names: copy p.operands }
+    var want = Want {
+        all: false,
+        skip_dot: false,
+        show_dot: false,
+        skip_tilde: false,
+        show_tilde: false,
+        read_alias: false,
+        skip_alias: false,
+        read_functions: false,
+        skip_functions: false,
+        names: copy p.operands,
+    }
+    var quiet_right = false
     for e in p.events {
         if e.kind == lit.kind_error() {
             eprint("{name}: {text(copy e.message)}")
@@ -64,9 +113,24 @@ pub fn main(arg0: str, argv: List[List[byte]]) -> int {
                     print(line)
                 }
                 return 0
-            } else {
-                eprint("{name}: not in this build of litter's which: {option_word(e.long, k)}")
-                return 255
+            } else if k == "tty-only" {
+                quiet_right = !(os_isatty(1) else false)
+            } else if k == "skip-dot" {
+                want.skip_dot = true
+            } else if k == "show-dot" {
+                want.show_dot = !quiet_right
+            } else if k == "skip-tilde" {
+                want.skip_tilde = true
+            } else if k == "show-tilde" {
+                want.show_tilde = !quiet_right
+            } else if k == "i" || k == "read-alias" {
+                want.read_alias = true
+            } else if k == "skip-alias" {
+                want.skip_alias = true
+            } else if k == "read-functions" {
+                want.read_functions = true
+            } else if k == "skip-functions" {
+                want.skip_functions = true
             }
         }
     }
@@ -81,8 +145,25 @@ pub fn main(arg0: str, argv: List[List[byte]]) -> int {
         eprint("{name}: PATH is not UTF-8, which this build cannot search")
         return 255
     }
-    let cwd = os_cwd() else "."
-    let home = env_get("HOME") else ""
+    let w = Where {
+        path: path,
+        cwd: os_cwd() else ".",
+        home: env_get("HOME") else "",
+        root: (os_euid() else 1) == 0,
+    }
+    var aliases = List[Def]()
+    var functions = List[Def]()
+    let aliasing = want.read_alias && !want.skip_alias
+    let functioning = want.read_functions && !want.skip_functions
+    if aliasing || functioning {
+        let input = stdin_lines()
+        if aliasing {
+            aliases = read_aliases(copy input)
+        }
+        if functioning {
+            functions = read_functions(input)
+        }
+    }
     var missed = 0
     for raw in want.names {
         let n = str_from_utf8(copy raw) else |_| {
@@ -90,11 +171,29 @@ pub fn main(arg0: str, argv: List[List[byte]]) -> int {
             missed += 1
             continue
         }
-        if !find(n, path, cwd, home, want.all) {
+        let a = find_def(copy aliases, n)
+        if a >= 0 {
+            for line in copy aliases[a].lines {
+                print(line)
+            }
+            let first = copy aliases[a].first
+            if first.len > 0 && !first.contains("/") {
+                search(first, w, want, "\t")
+            }
+            continue
+        }
+        let f = find_def(copy functions, n)
+        if f >= 0 {
+            for line in copy functions[f].lines {
+                print(line)
+            }
+            continue
+        }
+        if !find(n, w, want) {
             if n.contains("/") {
                 eprint("{name}: no {base(n)} in ({shown_dir(n)})")
-            } else if path.set {
-                eprint("{name}: no {n} in ({path.value})")
+            } else if w.path.set {
+                eprint("{name}: no {n} in ({w.path.value})")
             } else {
                 eprint("{name}: no {n} in ((null))")
             }
@@ -124,32 +223,59 @@ fn env_val(n: str) -> EnvVal {
 }
 
 /// Look `n` up; print what is found; answer whether anything was.
-fn find(n: str, path: EnvVal, cwd: str, home: str, all: bool) -> bool {
+fn find(n: str, w: Where, want: Want) -> bool {
     if n.contains("/") {
         if executable(n) {
-            print(absolute(n, cwd))
+            print(shown(normal(absolute(n, w.cwd)), w, want))
             return true
         }
         return false
     }
-    // An unset or empty PATH searches nothing (rows path-unset, path-empty);
-    // an empty element of a longer PATH is the current directory.
-    if !path.set || path.value.len == 0 {
+    search(n, w, want, "")
+}
+
+/// Search PATH for `n`, printing each match after `lead`; answer whether
+/// any was found. An unset or empty PATH searches nothing (rows
+/// path-unset, path-empty); an empty element of a longer PATH is the
+/// current directory.
+fn search(n: str, w: Where, want: Want, lead: str) -> bool {
+    if !w.path.set || w.path.value.len == 0 {
         return false
     }
     var found = false
-    for dir in path.value.split(":") {
-        let where = place(dir, cwd, home)
-        let candidate = "{where}/{n}"
+    for dir in w.path.value.split(":") {
+        if want.skip_dot && dir.starts_with(".") {
+            continue
+        }
+        if want.skip_tilde && (dir.starts_with("~") || w.home.len > 0 && dir.starts_with(w.home)) {
+            continue
+        }
+        let candidate = "{place(dir, w.cwd, w.home)}/{n}"
         if executable(candidate) {
-            print(candidate)
+            if want.show_dot && (dir == "." || dir.starts_with("./") || dir.len == 0) {
+                if dir.len == 0 {
+                    print("{lead}./{n}")
+                } else {
+                    print("{lead}{dir}/{n}")
+                }
+            } else {
+                print("{lead}{shown(normal(candidate), w, want)}")
+            }
             found = true
-            if !all {
+            if !want.all {
                 return true
             }
         }
     }
     found
+}
+
+/// `p` with HOME written as `~` when `--show-tilde` asks it (never for root).
+fn shown(p: str, w: Where, want: Want) -> str {
+    if want.show_tilde && !w.root && w.home.len > 0 && p.starts_with("{w.home}/") {
+        return "~{p[w.home.len..]}"
+    }
+    "{p}"
 }
 
 /// A PATH element as the absolute directory it names: empty and `.` are
@@ -169,6 +295,42 @@ fn place(dir: str, cwd: str, home: str) -> str {
         return "{cwd}/{dir[2..]}"
     }
     "{cwd}/{dir}"
+}
+
+/// An absolute path with its `.` and `..` components resolved, by name
+/// (a `..` drops the component before it; links are not followed).
+fn normal(p: str) -> str {
+    var parts = List[str]()
+    for c in p.split("/") {
+        if c.len == 0 || c == "." {
+            continue
+        }
+        if c == ".." {
+            if parts.len > 0 {
+                parts = drop_last(parts)
+            }
+            continue
+        }
+        (mut parts).push(c)
+    }
+    var out = ""
+    for c in parts {
+        out = "{out}/{c}"
+    }
+    if out.len == 0 {
+        return "/"
+    }
+    out
+}
+
+fn drop_last(xs: List[str]) -> List[str] {
+    var out = List[str]()
+    var k = 0
+    while k + 1 < xs.len {
+        (mut out).push(xs[k])
+        k += 1
+    }
+    out
 }
 
 /// A name with a `/`, as an absolute path: as given when it starts with
@@ -191,6 +353,93 @@ fn executable(p: str) -> bool {
     }
     fs_access(p, 1) else |_| { return false }
     true
+}
+
+/// Standard input, read to its end, as lines (a last line without a
+/// newline counts; bytes that are not UTF-8 end the reading).
+fn stdin_lines() -> List[str] {
+    var all = List[byte]()
+    loop {
+        let chunk = fs_read_chunk(0, 65536) else |_| { break }
+        if chunk.len == 0 {
+            break
+        }
+        for b in chunk {
+            (mut all).push(b)
+        }
+    }
+    let text = str_from_utf8(all) else ""
+    var lines = List[str]()
+    for line in text.split("\n") {
+        (mut lines).push(line)
+    }
+    if lines.len > 0 && lines[lines.len - 1].len == 0 {
+        lines = drop_last(lines)
+    }
+    lines
+}
+
+/// `alias NAME='VALUE'` lines (bash's `alias` output): each is printed as
+/// read; its first word is VALUE's first word.
+fn read_aliases(lines: List[str]) -> List[Def] {
+    var out = List[Def]()
+    for line in lines {
+        if !line.starts_with("alias ") {
+            continue
+        }
+        let rest = line[6..]
+        let eq = rest.find("=") else -1
+        if eq <= 0 {
+            continue
+        }
+        var value = rest[eq + 1..]
+        if value.starts_with("'") && value.ends_with("'") && value.len >= 2 {
+            value = value[1..value.len - 1]
+        }
+        let sp = value.find(" ") else value.len
+        (mut out).push(Def { name: rest[0..eq], lines: [line], first: value[0..sp] })
+    }
+    out
+}
+
+/// `declare -f` output: a header line `NAME () ` opens a function, which
+/// runs to a line that is `}`; the header prints as `NAME ()` and the rest
+/// as read. `declare -f NAME` lines are passed over.
+fn read_functions(lines: List[str]) -> List[Def] {
+    var out = List[Def]()
+    var k = 0
+    while k < lines.len {
+        let line = lines[k]
+        k += 1
+        let head = line.trim_end()
+        if line.starts_with("declare ") || !head.ends_with(" ()") {
+            continue
+        }
+        let fname = head[0..head.len - 3]
+        var body = List[str]()
+        (mut body).push("{fname} ()")
+        while k < lines.len {
+            let b = lines[k]
+            k += 1
+            (mut body).push(b)
+            if b == "}}" {
+                break
+            }
+        }
+        (mut out).push(Def { name: fname, lines: body, first: "" })
+    }
+    out
+}
+
+fn find_def(defs: List[Def], n: str) -> int {
+    var k = 0
+    for d in defs {
+        if d.name == n {
+            return k
+        }
+        k += 1
+    }
+    -1
 }
 
 /// The last component of a name with a `/`.
@@ -219,11 +468,4 @@ fn shown_dir(n: str) -> str {
 
 fn text(b: List[byte]) -> str {
     str_from_utf8(b) else "?"
-}
-
-fn option_word(long: bool, k: str) -> str {
-    if long {
-        return "--{k}"
-    }
-    "-{k}"
 }
