@@ -151,12 +151,15 @@ pub fn main(arg0: str, argv: List[List[byte]]) -> int {
             from += 1
         }
     }
+    // Under POSIXLY_CORRECT, -U keeps nothing: the unknown word is dropped
+    // and the next one is not taken (card L2 n15-U-posixly, as on macOS).
+    let posixly = is_set("POSIXLY_CORRECT")
     let spec = lit.Spec {
         short: copy o.short,
         longs: copy o.longs,
         long_only: o.long_only,
-        posixly: is_set("POSIXLY_CORRECT"),
-        keep_unknown: o.unknown,
+        posixly: posixly,
+        keep_unknown: o.unknown && !posixly,
     }
     let p = lit.parse(spec, params)
     var out = List[byte]()
@@ -164,7 +167,9 @@ pub fn main(arg0: str, argv: List[List[byte]]) -> int {
     for e in p.events {
         if e.kind == lit.kind_error() {
             bad = true
-            if o.unknown {
+            if o.unknown && posixly {
+                bad = true
+            } else if o.unknown {
                 word(mut out, copy e.kept, o.unquoted, o.csh)
                 if e.given {
                     word(mut out, copy e.arg, o.unquoted, o.csh)
