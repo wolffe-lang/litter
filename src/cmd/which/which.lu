@@ -44,6 +44,7 @@ struct Where {
     path: EnvVal,
     cwd: str,
     home: str,
+    home_set: bool,
     root: bool,
 }
 
@@ -149,6 +150,7 @@ pub fn main(arg0: str, argv: List[List[byte]]) -> int {
         path: path,
         cwd: os_cwd() else ".",
         home: env_get("HOME") else "",
+        home_set: env_val("HOME").set,
         root: (os_euid() else 1) == 0,
     }
     var aliases = List[Def]()
@@ -270,8 +272,11 @@ fn search(n: str, w: Where, want: Want, lead: str) -> bool {
 }
 
 /// `p` with HOME written as `~` when `--show-tilde` asks it (never for root).
+/// A HOME that is set but empty starts every path, so each gets a `~` in
+/// front (card L2); an unset one shortens none.
 fn shown(p: str, w: Where, want: Want) -> str {
-    if want.show_tilde && !w.root && w.home.len > 0 && p.starts_with("{w.home}/") {
+    let under = w.home.len == 0 || p.starts_with("{w.home}/")
+    if want.show_tilde && !w.root && w.home_set && under {
         return "~{p[w.home.len..]}"
     }
     "{p}"
