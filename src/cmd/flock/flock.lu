@@ -1,0 +1,553 @@
+//! flock — util-linux 2.42.4's flock(1), as card L1 measured it on Linux.
+//! `flock [options] FILE COMMAND [ARG...]`, `flock [options] FILE -c
+//! COMMAND` and `flock [options] N`: options stop at the first operand
+//! (the one parser, src/lit/args.lu, in `+` mode). The file is opened for
+//! reading, else created (0666 less the umask); a directory works. The
+//! lock is exclusive unless `-s`; `-u` drops it; `-n` (or `-w 0`) tries
+//! once and `-w SECS` until a deadline, by polling (1 ms doubling to
+//! 25 ms), and a lock not had exits with `-E`'s code (1 by default). The
+//! command runs with flock's descriptors and the lock at 3 (not with
+//! `-o`); `-c` runs through `$SHELL -c` (`/bin/sh` when unset); `-F` runs
+//! it in place of flock. The status is the command's, or 128+N for one
+//! ended by signal N.
+//!
+//! Statuses as util-linux's: 64 usage (`not enough arguments`, a bad option
+//! or option word, `bad file descriptor: 'X'`, `-F` with `-o`), 65 a
+//! descriptor that is not open, 66 a lock file that cannot be opened, 69 a
+//! command that cannot be run, 71 `cannot set up timer` (a negative wait).
+//! `--fcntl`, `--start` and `--length` are not offered: open file
+//! description locks are not in std, so they are refused as any unknown
+//! option is.
+//!
+//! Clean room: flock's manual, its --help and black-box runs of the pinned
+//! build. Its source is not read.
+
+use lit
+
+/// What one run asks for.
+struct Opts {
+    kind: int,
+    nonblock: bool,
+    wait_ms: int,
+    conflict: int,
+    close: bool,
+    no_fork: bool,
+    verbose: bool,
+    command: str,
+    has_command: bool,
+}
+
+/// flock's options; it stops at the first operand.
+fn spec() -> lit.Spec {
+    var l = List[lit.Long]()
+    for n in ["shared", "exclusive", "unlock", "nb", "nonblocking"] {
+        (mut l).push(lit.long(n, 0))
+    }
+    (mut l).push(lit.long("timeout", 1))
+    (mut l).push(lit.long("conflict-exit-code", 1))
+    (mut l).push(lit.long("close", 0))
+    (mut l).push(lit.long("command", 1))
+    (mut l).push(lit.long("no-fork", 0))
+    (mut l).push(lit.long("wait", 1))
+    for n in ["verbose", "help", "version"] {
+        (mut l).push(lit.long(n, 0))
+    }
+    lit.spec("+sxeunw:E:oFc:hV", l)
+}
+
+/// Runs flock, invoked as `arg0`, on argv (argv[0] first); answers the status.
+pub fn main(arg0: str, argv: List[List[byte]]) -> int {
+    var name = arg0
+    if name.len == 0 {
+        name = "flock"
+    }
+    let short = base(name)
+    let p = lit.parse(spec(), argv)
+    var o = Opts {
+        kind: 2,
+        nonblock: false,
+        wait_ms: -1,
+        conflict: 1,
+        close: false,
+        no_fork: false,
+        verbose: false,
+        command: "",
+        has_command: false,
+    }
+    for e in p.events {
+        if e.kind == lit.kind_error() {
+            eprint("{name}: {text(copy e.message)}")
+            return try_help(short)
+        }
+        let k = text(copy e.key)
+        let a = text(copy e.arg)
+        if k == "s" || k == "shared" {
+            o.kind = 1
+        } else if k == "x" || k == "e" || k == "exclusive" {
+            o.kind = 2
+        } else if k == "u" || k == "unlock" {
+            o.kind = 0
+        } else if k == "n" || k == "nb" || k == "nonblocking" {
+            o.nonblock = true
+        } else if k == "w" || k == "timeout" || k == "wait" {
+            let ms = timeout_ms(a)
+            if ms == -1 {
+                eprint("{short}: invalid timeout: '{a}'")
+                return 64
+            }
+            o.wait_ms = ms
+            if ms == 0 {
+                o.nonblock = true
+            }
+        } else if k == "E" || k == "conflict-exit-code" {
+            let c = exit_code(a)
+            if c == -1 {
+                eprint("{short}: invalid exit code: '{a}'")
+                return 64
+            }
+            if c == -2 {
+                eprint("{short}: exit code out of range (expected 0 to 255)")
+                return 64
+            }
+            o.conflict = c
+        } else if k == "o" || k == "close" {
+            o.close = true
+        } else if k == "F" || k == "no-fork" {
+            o.no_fork = true
+        } else if k == "c" || k == "command" {
+            o.command = a
+            o.has_command = true
+        } else if k == "verbose" {
+            o.verbose = true
+        } else if k == "h" || k == "help" {
+            for line in lit.usage_lines("flock", short) {
+                print(line)
+            }
+            return 0
+        } else if k == "V" || k == "version" {
+            for line in lit.version_lines("flock") {
+                print(line)
+            }
+            return 0
+        }
+    }
+    if o.no_fork && o.close {
+        eprint("{short}: the --no-fork and --close options are incompatible")
+        return 64
+    }
+    let ops = p.operands
+    if ops.len == 0 {
+        eprint("{short}: not enough arguments")
+        return try_help(short)
+    }
+    let shell = env_get("SHELL") else "/bin/sh"
+    var cmd = List[str]()
+    if o.has_command {
+        cmd = [shell, "-c", o.command]
+    } else if ops.len >= 2 {
+        let second = text(copy ops[1])
+        if second == "-c" || second == "--command" {
+            if ops.len != 3 {
+                eprint("{short}: {second} requires exactly one command argument")
+                return try_help(short)
+            }
+            cmd = [shell, "-c", text(copy ops[2])]
+        } else {
+            var k = 1
+            while k < ops.len {
+                let w = str_from_utf8(copy ops[k]) else |_| {
+                    eprint("{short}: a command word that is not UTF-8 cannot be run in this build")
+                    return 69
+                }
+                (mut cmd).push(w)
+                k += 1
+            }
+        }
+    }
+    var h = -1
+    let first = str_from_utf8(copy ops[0]) else |_| {
+        eprint("{short}: a lock path that is not UTF-8 cannot be opened in this build")
+        return 66
+    }
+    if cmd.len > 0 {
+        h = open_file(first)
+        if h < 0 {
+            eprint("{short}: cannot open lock file {first}: {os_error_text(os_error())}")
+            return 66
+        }
+    } else {
+        let n = fd_number(first)
+        if n == -1 {
+            eprint("{short}: bad file descriptor: '{first}'")
+            return 64
+        }
+        if n == -2 {
+            eprint("{short}: bad file descriptor: '{first}': {os_error_text(34)}")
+            return 64
+        }
+        if n <= 2 {
+            h = n
+        } else {
+            h = fs_adopt(n) else |_| { -1 }
+            if h < 0 {
+                eprint("{short}: {n}: {os_error_text(os_error())}")
+                return 65
+            }
+        }
+    }
+    if o.wait_ms == -2 {
+        eprint("{short}: cannot set up timer: {os_error_text(22)}")
+        return 71
+    }
+    let t0 = time_now_ms()
+    if o.kind == 0 {
+        fs_unlock(h) else |_| {
+            eprint("{short}: {first}: {os_error_text(os_error())}")
+            return 65
+        }
+    } else {
+        let got = acquire(h, o.kind, o.nonblock, o.wait_ms)
+        if got < 0 {
+            eprint("{short}: {first}: {os_error_text(os_error())}")
+            return 65
+        }
+        if got == 0 {
+            if o.verbose {
+                eprint("{short}: failed to get lock")
+            }
+            return o.conflict
+        }
+        if o.verbose {
+            print("{short}: getting lock took {seconds(time_now_ms() - t0)} seconds")
+        }
+    }
+    if cmd.len == 0 {
+        return 0
+    }
+    if o.verbose {
+        print("{short}: executing {cmd[0]}")
+    }
+    var map = List[int]()
+    if !o.close {
+        (mut map).push(3)
+        (mut map).push(h)
+    }
+    if o.no_fork {
+        return exec_in_place(short, cmd, map)
+    }
+    (mut map).push(0)
+    (mut map).push(0)
+    run(short, cmd, map)
+}
+
+/// Take the lock: 1 when had, 0 when held elsewhere past the wait (or at
+/// once under `nonblock`), -1 when the lock call failed.
+fn acquire(h: int, kind: int, nonblock: bool, wait_ms: int) -> int {
+    let start = time_now_ms()
+    var d = 1
+    loop {
+        var busy = false
+        var failed = false
+        fs_lock(h, kind) else |e| match e {
+            busy => { busy = true },
+            invalid => { failed = true },
+            io => { failed = true },
+            unsupported => { failed = true },
+        }
+        if failed {
+            return -1
+        }
+        if !busy {
+            return 1
+        }
+        if nonblock {
+            return 0
+        }
+        var nap = d
+        if wait_ms >= 0 {
+            let left = wait_ms - (time_now_ms() - start)
+            if left <= 0 {
+                return 0
+            }
+            if left < nap {
+                nap = left
+            }
+        }
+        time_sleep_ms(nap)
+        d = d * 2
+        if d > 25 {
+            d = 25
+        }
+    }
+    0
+}
+
+/// Start the command with the lock (and flock's stdin) mapped, wait for it,
+/// and answer its status, 128+N for signal N; 69 when it cannot be run.
+fn run(short: str, cmd: List[str], map: List[int]) -> int {
+    var args = List[str]()
+    var k = 1
+    while k < cmd.len {
+        (mut args).push(cmd[k])
+        k += 1
+    }
+    var code = 0
+    var child = os_spawn_fds(cmd[0], args, map) else |_| {
+        code = os_error()
+        -1
+    }
+    if child < 0 && code == 8 {
+        // no `#!`: the shell runs it, as execvp does
+        let path = located(cmd[0])
+        var sh = List[str]()
+        (mut sh).push(path)
+        for a in args {
+            (mut sh).push(a)
+        }
+        code = 0
+        child = os_spawn_fds("/bin/sh", sh, map) else |_| {
+            code = os_error()
+            -1
+        }
+    }
+    if child < 0 {
+        eprint("{short}: failed to execute {cmd[0]}: {os_error_text(code)}")
+        return 69
+    }
+    let st = os_wait_status(child) else |_| {
+        eprint("{short}: {cmd[0]}: {os_error_text(os_error())}")
+        return 71
+    }
+    if st < 0 {
+        return 128 - st
+    }
+    st
+}
+
+/// `-F`: become the command, the lock mapped at 3 unless `-o`. Answers
+/// only when the exec failed: 69.
+fn exec_in_place(short: str, cmd: List[str], map: List[int]) -> int {
+    let vars = env_vars()
+    var code = 0
+    os_exec(cmd[0], cmd, vars, map) else |_| {
+        code = os_error()
+    }
+    if code == 8 {
+        var sh = List[str]()
+        (mut sh).push("/bin/sh")
+        (mut sh).push(located(cmd[0]))
+        var k = 1
+        while k < cmd.len {
+            (mut sh).push(cmd[k])
+            k += 1
+        }
+        os_exec("/bin/sh", sh, vars, map) else |_| {
+            code = os_error()
+        }
+    }
+    eprint("{short}: failed to execute {cmd[0]}: {os_error_text(code)}")
+    69
+}
+
+/// `p` as found along PATH (the name as given when it has a `/` or is not
+/// found).
+fn located(p: str) -> str {
+    if p.contains("/") {
+        return "{p}"
+    }
+    let path = env_get("PATH") else "/usr/bin:/bin"
+    for dir in path.split(":") {
+        var d = dir
+        if d.len == 0 {
+            d = "."
+        }
+        let candidate = "{d}/{p}"
+        let r = fs_stat(candidate) else |_| { continue }
+        if r[0] == 0 {
+            return candidate
+        }
+    }
+    "{p}"
+}
+
+/// Open the lock file for reading, creating it (0666 less the umask) when
+/// it does not exist; -1 when it cannot be, with the host's error in
+/// `os_error()`.
+fn open_file(path: str) -> int {
+    let h = fs_open_mode(path, 0) else |_| { -1 }
+    if h >= 0 {
+        return h
+    }
+    if os_error() != 2 {
+        return -1
+    }
+    let c = fs_open_perm(path, 4, 0o666) else |_| { -1 }
+    if c >= 0 {
+        return c
+    }
+    if os_error() == 17 {
+        // another process created it first: open it as it is
+        return fs_open_mode(path, 0) else |_| { -1 }
+    }
+    -1
+}
+
+/// A wait in decimal seconds (`5`, `.5`, `1e2`) as milliseconds; -1 for a
+/// word that is no number, -2 for a negative one.
+pub fn timeout_ms(w: str) -> int {
+    let b = w.bytes()
+    var i = 0
+    var negative = false
+    if i < b.len && (b[i] as int == 45 || b[i] as int == 43) {
+        negative = b[i] as int == 45
+        i += 1
+    }
+    var mant = 0
+    var digits = 0
+    var frac = 0
+    while i < b.len && b[i] as int >= 48 && b[i] as int <= 57 {
+        mant = mant * 10 + (b[i] as int - 48)
+        digits += 1
+        i += 1
+    }
+    if i < b.len && b[i] as int == 46 {
+        i += 1
+        while i < b.len && b[i] as int >= 48 && b[i] as int <= 57 {
+            if frac < 9 {
+                mant = mant * 10 + (b[i] as int - 48)
+                frac += 1
+            }
+            digits += 1
+            i += 1
+        }
+    }
+    if digits == 0 {
+        return -1
+    }
+    var exp = 0
+    if i < b.len && (b[i] as int == 101 || b[i] as int == 69) {
+        i += 1
+        var eneg = false
+        if i < b.len && (b[i] as int == 45 || b[i] as int == 43) {
+            eneg = b[i] as int == 45
+            i += 1
+        }
+        var edigits = 0
+        while i < b.len && b[i] as int >= 48 && b[i] as int <= 57 {
+            if exp < 100 {
+                exp = exp * 10 + (b[i] as int - 48)
+            }
+            edigits += 1
+            i += 1
+        }
+        if edigits == 0 {
+            return -1
+        }
+        if eneg {
+            exp = 0 - exp
+        }
+    }
+    if i != b.len {
+        return -1
+    }
+    if negative && mant > 0 {
+        return -2
+    }
+    // seconds = mant * 10^(exp - frac); milliseconds = mant * 10^(exp - frac + 3)
+    var scale = exp - frac + 3
+    var ms = mant
+    while scale > 0 && ms < 1000000000000 {
+        ms = ms * 10
+        scale -= 1
+    }
+    while scale < 0 {
+        ms = ms / 10
+        scale += 1
+    }
+    ms
+}
+
+/// An exit code 0..255; -1 for a word that is no number, -2 for one out of
+/// range.
+pub fn exit_code(w: str) -> int {
+    let b = w.bytes()
+    var i = 0
+    var negative = false
+    if i < b.len && b[i] as int == 45 {
+        negative = true
+        i += 1
+    }
+    if i == b.len {
+        return -1
+    }
+    var n = 0
+    while i < b.len {
+        let c = b[i] as int
+        if c < 48 || c > 57 {
+            return -1
+        }
+        if n < 1000 {
+            n = n * 10 + (c - 48)
+        }
+        i += 1
+    }
+    if negative || n > 255 {
+        return -2
+    }
+    n
+}
+
+/// A descriptor number; -1 for a word that is no number, -2 for one past
+/// 2147483647.
+pub fn fd_number(w: str) -> int {
+    let b = w.bytes()
+    if b.len == 0 {
+        return -1
+    }
+    var n = 0
+    for x in b {
+        let c = x as int
+        if c < 48 || c > 57 {
+            return -1
+        }
+        if n <= 2147483647 {
+            n = n * 10 + (c - 48)
+        }
+    }
+    if n > 2147483647 {
+        return -2
+    }
+    n
+}
+
+/// Milliseconds as `S.UUUUUU` seconds.
+fn seconds(ms: int) -> str {
+    let s = ms / 1000
+    let r = ms % 1000
+    var pad = ""
+    if r < 10 {
+        pad = "00"
+    } else if r < 100 {
+        pad = "0"
+    }
+    "{s}.{pad}{r}000"
+}
+
+fn try_help(short: str) -> int {
+    eprint("Try '{short} --help' for more information.")
+    64
+}
+
+/// The part of `name` after its last `/`.
+fn base(name: str) -> str {
+    let b = name.bytes()
+    var k = b.len
+    while k > 0 && b[k - 1] as int != 47 {
+        k -= 1
+    }
+    str_from_utf8(lit.sub(copy b, k, b.len)) else "flock"
+}
+
+fn text(b: List[byte]) -> str {
+    str_from_utf8(b) else ""
+}

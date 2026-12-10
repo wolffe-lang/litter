@@ -2,6 +2,6 @@
 //! `flock` in wolf, compared byte for byte with util-linux 2.42.4's flock.
 //! Clean room: its manual, its --help and black-box runs of the pinned build.
 
-use lit
+use cmd.flock
 
-fn main() -> int { lit.run("flock", env_arg0(), env_args_bytes()) }
+fn main() -> int { flock.main(env_arg0(), env_args_bytes()) }
