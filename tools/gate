@@ -17,6 +17,7 @@ python3 -I ci/tiers-test.py
 python3 -I ci/fetch-retry-test.py
 python3 -I ci/oracle-image-test.py
 python3 -I tools/check-public-text --self-test
+python3 -I tools/oracle.py --self-test
 python3 -I tools/check-public-text
 tools/in-container python3 -I tools/oracle.py --identity
 tools/fetch-toolchain
