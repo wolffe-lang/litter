@@ -1,0 +1,13 @@
+{"argv": ["-o", "a", "--", "-a", "one two", "three"], "name": "getopt-quote-space", "tool": "getopt"}
+{"argv": ["-o", "a", "--", "it's", "-a"], "name": "getopt-quote-single", "tool": "getopt"}
+{"argv": ["-o", "a", "--", "$x", "`y`", "\\z", "\"q\"", "!bang"], "name": "getopt-quote-specials", "tool": "getopt"}
+{"argv": ["-o", "a", "--", "a\nb"], "name": "getopt-quote-newline", "tool": "getopt"}
+{"argv": ["-o", "a", "--", "", "-a", ""], "name": "getopt-quote-empty", "tool": "getopt"}
+{"argv": ["-u", "-o", "ab:", "--", "-a", "-b", "x y", "z"], "name": "getopt-unquoted", "tool": "getopt"}
+{"argv": ["-o", "a", "--", {"base64": "6XTp"}, "-a"], "name": "getopt-nonascii-arg", "tool": "getopt"}
+{"argv": ["-s", "sh", "-o", "b:", "--", "-b", "it's !x", "n\nl", "end"], "name": "getopt-shell-sh", "tool": "getopt"}
+{"argv": ["-s", "bash", "-o", "b:", "--", "-b", "it's !x", "n\nl", "end"], "name": "getopt-shell-bash", "tool": "getopt"}
+{"argv": ["-s", "csh", "-o", "b:", "--", "-b", "it's !x", "n\nl", "end"], "name": "getopt-shell-csh", "tool": "getopt"}
+{"argv": ["-s", "tcsh", "-o", "b:", "--", "-b", "it's !x", "n\nl", "end"], "name": "getopt-shell-tcsh", "tool": "getopt"}
+{"argv": ["-s", "zsh", "-o", "b:", "--", "-b", "it's !x", "n\nl", "end"], "name": "getopt-shell-zsh", "tool": "getopt"}
+{"argv": ["-s", "", "-o", "b:", "--", "-b", "it's !x", "n\nl", "end"], "name": "getopt-shell-empty", "tool": "getopt"}
