@@ -2,6 +2,9 @@
 
 ## Unreleased — 0.1.0
 
+- `flock`: util-linux 2.42.4's flock over the shared parser, with 66 hand rows;
+  `--fcntl`, `--start` and `--length` are refused. The harness runs a case
+  given as a shell script, with the program under test as `$T`.
 - `getopt`: util-linux 2.42.4's getopt over the shared parser, with 142 hand
   rows: its own options, the compatible form, `-U`, and quoting for sh, bash,
   csh and tcsh. The harness lets a case give its own argv[0] and words that
