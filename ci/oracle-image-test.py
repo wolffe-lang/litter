@@ -29,6 +29,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DIGEST = 'sha256:' + 'ab' * 32
 GOOD = {'a.tar.gz': b'first input\n' * 50, 'b.tar.xz': b'second input\n' * 70}
+COMMIT = '0123456789abcdef0123456789abcdef01234567'
 
 FAKE = r'''#!/bin/sh
 echo "$(basename "$0") $*" >> "$FAKE_LOG"
@@ -101,17 +102,20 @@ class OracleImage(unittest.TestCase):
             fake.chmod(0o755)
         self.cache = self.dir / 'cache'
         self.log = self.dir / 'calls'
-        self.mirror = Mirror(dict(GOOD, **{'wrong/' + k: b'not the pinned bytes' for k in GOOD}))
+        self.mirror = Mirror(dict(GOOD, **{'wrong/' + k: b'not the pinned bytes' for k in GOOD},
+                                  **{'branch/%s/%s' % (COMMIT, k): v for k, v in GOOD.items()}))
         self.addCleanup(self.mirror.close)
         good = ''.join('sha256 %s %s\n' % (n, 'c%d' % i * 32) for i, n in enumerate(('which', 'getopt'))) + 'libc ldd (test) 1\n'
         (self.dir / 'good-id').write_text(good)
         (self.dir / 'bad-id').write_text(good.replace('c1' * 32, 'ee' * 32))
 
-    def pins(self, urls=None, registries=('one.example/base', 'two.example/base', 'three.example/base')):
+    def pins(self, urls=None, registries=('one.example/base', 'two.example/base', 'three.example/base'), branch=None):
         urls = urls or {n: [self.mirror.base + n] for n in GOOD}
         lines = ['[image]', 'base_digest = "%s"' % DIGEST,
                  'registries = [%s]' % ', '.join('"%s"' % r for r in registries),
                  'glibc_line = "ldd (test) 1"', '']
+        if branch:
+            lines += ['[branch]', 'commit = "%s"' % COMMIT, 'url = "%s"' % branch, '']
         for n, body in GOOD.items():
             lines += ['[inputs."%s"]' % n, 'sha256 = "%s"' % sha(body), 'bytes = %d' % len(body),
                       'urls = [%s]' % ', '.join('"%s"' % u for u in urls[n]), '']
@@ -223,6 +227,28 @@ class OracleImage(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout)
         self.assertIn('build', calls)
 
+    def test_the_branch_comes_before_the_mirrors(self):
+        branch = self.mirror.base + 'branch/{commit}/{file}'
+        p, calls, _ = self.run_image(pins=self.pins(branch=branch))
+        self.assertEqual(p.returncode, 0, p.stdout)
+        self.assertEqual(sorted(self.mirror.requests), sorted('/branch/%s/%s' % (COMMIT, n) for n in GOOD))
+        for n in GOOD:
+            self.assertIn('%s from %sbranch/%s/%s, sha256 OK' % (n, self.mirror.base, COMMIT, n), p.stdout)
+
+    def test_the_mirrors_serve_when_the_branch_does_not(self):
+        branch = refused_url('{commit}/{file}')
+        p, calls, _ = self.run_image(pins=self.pins(branch=branch))
+        self.assertEqual(p.returncode, 0, p.stdout)
+        self.assertEqual(sorted(self.mirror.requests), sorted('/' + n for n in GOOD))
+
+    def test_a_fetch_failure_names_the_branch_first(self):
+        first = next(iter(GOOD))
+        mirrors = [refused_url(first)]
+        branch = refused_url('{commit}/{file}')
+        p, calls, _ = self.run_image(pins=self.pins(branch=branch, urls={n: mirrors for n in GOOD}))
+        self.assert_fetch_failure(p, calls, first)
+        self.assertIn('tried: %s %s' % (branch.format(commit=COMMIT, file=first), mirrors[0]), p.stdout)
+
     def test_a_refused_port_is_a_named_fetch_failure(self):
         urls = {n: [refused_url(n), refused_url(n)] for n in GOOD}
         p, calls, _ = self.run_image(pins=self.pins(urls=urls))
@@ -309,6 +335,8 @@ class Recipe(unittest.TestCase):
         self.assertEqual(sorted(p['inputs']), ['debianutils_5.24.tar.xz', 'util-linux-2.42.4.tar.xz', 'which-2.26.tar.gz'])
         self.assertEqual(sorted(p['oracles']), ['dwhich', 'flock', 'getopt', 'which'])
         self.assertEqual(len(p['image']['registries']), 3)
+        self.assertRegex(p['branch']['commit'], r'^[0-9a-f]{40}$')
+        self.assertEqual(p['branch']['url'], 'https://raw.githubusercontent.com/wolffe-lang/litter/{commit}/{file}')
         for spec in list(p['inputs'].values()) + list(p['oracles'].values()):
             self.assertRegex(spec['sha256'], r'^[0-9a-f]{64}$')
         self.assertIn(p['image']['base_digest'].split(':')[1], (ROOT / 'ci/oracle.Containerfile').read_text())
@@ -320,7 +348,7 @@ class Recipe(unittest.TestCase):
         pull = int(re.search(r"LITTER_PULL_TIMEOUT', '(\d+)'", src).group(1))
         kill = int(re.search(r"'--kill-after=(\d+)'", src).group(1))
         p = tomllib.loads((ROOT / 'litter-oracle.toml').read_text())
-        ladder = sum(len(s['urls']) for s in p['inputs'].values()) * tries * limit
+        ladder = sum(len(s['urls']) + ('branch' in p) for s in p['inputs'].values()) * tries * limit
         ladder += len(p['image']['registries']) * (pull + kill)
         lines = (ROOT / '.github/workflows/ci.yml').read_text().splitlines()
         run = next(i for i, l in enumerate(lines) if 'python3 -I ci/oracle-image --cache' in l)
