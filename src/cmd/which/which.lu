@@ -312,14 +312,20 @@ fn normal(p: str) -> str {
         }
         (mut parts).push(c)
     }
+    // a path that starts with exactly two slashes keeps them, as GNU which
+    // prints it (card L2: `//usr//bin` finds `//usr/bin/env`)
+    var lead = ""
+    if p.starts_with("//") && !p.starts_with("///") {
+        lead = "/"
+    }
     var out = ""
     for c in parts {
         out = "{out}/{c}"
     }
     if out.len == 0 {
-        return "/"
+        return "{lead}/"
     }
-    out
+    "{lead}{out}"
 }
 
 fn drop_last(xs: List[str]) -> List[str] {
