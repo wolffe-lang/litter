@@ -1,0 +1,14 @@
+{"argv": ["-o", "", "-l", "foo", "--", "--nope=1"], "name": "getopt-n08-unknown-eq", "tool": "getopt"}
+{"argv": ["-a", "-o", "", "-l", "foo", "--", "-nope"], "name": "getopt-n08-unknown-long-only", "tool": "getopt"}
+{"argv": ["-a", "-o", "", "-l", "foo", "--", "-nope=1"], "name": "getopt-n08-unknown-long-only-eq", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foobar", "--", "--foo=1"], "name": "getopt-n08-abbrev-noarg-eq", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foobar,foobaz", "--", "--foob=1"], "name": "getopt-n08-ambiguous-eq", "tool": "getopt"}
+{"argv": ["-a", "-o", "", "-l", "foobar,foobaz", "--", "-foob"], "name": "getopt-n09-ambiguous-long-only", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foo,foo", "--", "--fo"], "name": "getopt-n09-twice-abbrev", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foobar,foobar,foobaz", "--", "--foob"], "name": "getopt-n09-twice-of-three", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foobar,foobar", "--", "--foob"], "name": "getopt-n09-twice-only", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foobar,foobar:", "--", "--foob", "x"], "name": "getopt-n09-same-name-differing-arg", "tool": "getopt"}
+{"argv": ["-a", "-o", "", "-l", "foo,foobar", "--", "-foo"], "name": "getopt-n10-long-only-exact", "tool": "getopt"}
+{"argv": ["-a", "-o", "", "-l", "foo,foobar", "--", "-fo"], "name": "getopt-n10-long-only-prefix", "tool": "getopt"}
+{"argv": ["-a", "-o", "f", "-l", "foo,foobar", "--", "-fo"], "name": "getopt-n10-long-only-short-too", "tool": "getopt"}
+{"argv": ["-a", "-o", "fo", "-l", "foobar", "--", "-f", "-fo", "-foo", "-of"], "name": "getopt-n10-long-only-letters", "tool": "getopt"}
