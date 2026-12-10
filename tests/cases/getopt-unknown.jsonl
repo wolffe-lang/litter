@@ -1,0 +1,18 @@
+{"argv": ["-U", "-o", "a", "--", "-az", "val"], "name": "getopt-n15-U-cluster-last", "tool": "getopt"}
+{"argv": ["-U", "-o", "a", "--", "-za", "val"], "name": "getopt-n15-U-cluster-first", "tool": "getopt"}
+{"argv": ["-U", "-o", "ab", "--", "-azb", "val"], "name": "getopt-n15-U-cluster-mid", "tool": "getopt"}
+{"argv": ["-U", "-o", "a", "--", "-x", "-"], "name": "getopt-n15-U-next-dash", "tool": "getopt"}
+{"argv": ["-U", "-o", "a", "--", "-x", "--", "y"], "name": "getopt-n15-U-next-dashdash", "tool": "getopt"}
+{"argv": ["-U", "-o", "a", "--", "-x", "", "y"], "name": "getopt-n15-U-next-empty", "tool": "getopt"}
+{"argv": ["-U", "-o", "", "-l", "foo", "--", "--bar=1", "val"], "name": "getopt-n15-U-long-eq", "tool": "getopt"}
+{"argv": ["-U", "-o", "b:", "--", "-b"], "name": "getopt-n15-U-missing-arg", "tool": "getopt"}
+{"argv": ["-U", "-o", "", "-l", "bar:", "--", "--bar"], "name": "getopt-n15-U-missing-long-arg", "tool": "getopt"}
+{"argv": ["-U", "-o", "", "-l", "foobar,foobaz", "--", "--foob", "val"], "name": "getopt-n15-U-ambiguous", "tool": "getopt"}
+{"argv": ["-U", "-o", "", "-l", "foo", "--", "--foo=x", "val"], "name": "getopt-n15-U-noarg-given", "tool": "getopt"}
+{"argv": ["-U", "-o", "+a", "--", "-z", "val", "x", "-a"], "name": "getopt-n15-U-plus", "tool": "getopt"}
+{"argv": ["-U", "-o", "-a", "--", "x", "-z", "val", "y"], "name": "getopt-n15-U-minus", "tool": "getopt"}
+{"argv": ["-U", "-o", "a", "--", "-z", "val", "x", "-a"], "env": {"POSIXLY_CORRECT": "1"}, "name": "getopt-n15-U-posixly", "tool": "getopt"}
+{"argv": ["-U", "-u", "-o", "a", "--", "-z", "v w"], "name": "getopt-n15-U-unquoted", "tool": "getopt"}
+{"argv": ["-U", "-s", "csh", "-o", "a", "--", "-z", "it's !"], "name": "getopt-n15-U-csh", "tool": "getopt"}
+{"argv": ["-U", "-Q", "-o", "a", "--", "-z", "val"], "name": "getopt-n15-U-quiet-output", "tool": "getopt"}
+{"argv": ["-U", "-o", ":a", "--", "-z", "val"], "name": "getopt-n15-U-colon", "tool": "getopt"}
