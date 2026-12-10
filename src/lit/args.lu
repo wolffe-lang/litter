@@ -46,7 +46,10 @@ pub fn kind_error() -> int { 3 }
 /// optional one) and `arg` its argument when `given`. For an error,
 /// `message` is getopt_long's text and `word` the argument it was read in;
 /// `quiet` is set when the optstring's `:` silences it, and under
-/// `keep_unknown` `arg` is the word it took, when `given`.
+/// `keep_unknown` `arg` is the word it took, when `given`. `kept` is what
+/// getopt -U prints for an error: `word`, or, for an error before the end
+/// of a cluster, the argument before the cluster (argv[0] when the cluster
+/// is the first), as card L2 measured.
 pub struct Event {
     kind: int,
     key: List[byte],
@@ -56,6 +59,7 @@ pub struct Event {
     given: bool,
     message: List[byte],
     word: List[byte],
+    kept: List[byte],
     quiet: bool,
 }
 
@@ -206,7 +210,7 @@ fn long_word(
         return err(s, argv, i, name, true, m, w, quiet, true, mut p)
     }
     if k == -2 {
-        var m = cat3("option '", join(copy prefix, copy name), "' is ambiguous; possibilities:")
+        var m = cat3("option '", copy w, "' is ambiguous; possibilities:")
         for o in s.longs {
             if starts(copy o.name, copy name) {
                 m = join(m, cat3(" '", join(copy prefix, copy o.name), "'"))
@@ -291,6 +295,7 @@ fn ev(kind: int, key: List[byte], long: bool, takes: int, arg: List[byte], given
         given: given,
         message: List[byte](),
         word: List[byte](),
+        kept: List[byte](),
         quiet: false,
     }
 }
@@ -313,6 +318,10 @@ fn err(
     var i = next
     var arg = List[byte]()
     var given = false
+    var kept = copy word
+    if !ends {
+        kept = copy argv[next - 2]
+    }
     if s.keep_unknown && ends && i < argv.len && !(argv[i].len > 0 && argv[i][0] as int == 45) {
         arg = copy argv[i]
         given = true
@@ -327,6 +336,7 @@ fn err(
         given: given,
         message: copy message,
         word: copy word,
+        kept: kept,
         quiet: quiet,
     })
     i
