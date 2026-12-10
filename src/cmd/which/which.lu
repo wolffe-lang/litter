@@ -178,7 +178,7 @@ pub fn main(arg0: str, argv: List[List[byte]]) -> int {
             }
             let first = copy aliases[a].first
             if first.len > 0 && !first.contains("/") {
-                search(first, w, want, "\t")
+                let _ = search(first, w, want, "\t")
             }
             continue
         }
