@@ -5,14 +5,19 @@ Shape of wolffe-lang/molt 81fa259f tools/oracle.py; own code.
 
     tools/oracle [--bin-dir target/native] [--only GLOB] [--field DIR]
     tools/oracle --identity
+    tools/oracle --self-test
 
 Each case in tests/cases/*.jsonl (one JSON object a line) has a unique `name`, the `tool` it runs (which,
 getopt or flock) and its `argv` (after argv[0]), and may give `stdin` and `files` ({"text": …} or {"base64":
 …}, optional "mode"; or {"kind": "dir"} or {"kind": "symlink", "target": …}), `env` (added to the base
-environment; a value of null removes a name), `timeout` (seconds, default 10) and `tree: true` to compare the
-directory after the run. Both programs run under the tool's name as argv[0], in fresh, identical directories,
-with PATH=/usr/bin:/bin, LC_ALL=C, TZ=UTC, SHELL=/bin/sh, TERM=dumb and HOME the case's scratch directory.
-stdout, stderr, the status and, for `tree` cases, every entry's type, mode, target and bytes are compared.
+environment; a value of null removes a name), `cwd` (a directory under the case's, where the program starts),
+`timeout` (seconds, default 10) and `tree: true` to compare the directory after the run. Both programs run under
+the tool's name as argv[0], in fresh, identical directories, with PATH=/usr/bin:/bin, LC_ALL=C, TZ=UTC,
+SHELL=/bin/sh, TERM=dumb and HOME the case's scratch directory. `$D` in an argv word or an env value stands
+for that directory; in stdout and stderr the directory's path (as given and resolved) is written back as
+`$D`, so a program that prints absolute paths compares across the two directories. stdout, stderr, the status
+and, for `tree` cases, every entry's type, mode, target and bytes are compared. --self-test checks this
+machinery with stand-in programs and reads no case.
 
 tests/divergences.json holds published differences: {name: {rule, case_sha256, oracle, litter}}, each outcome
 as [stdout hex, stderr text, status, tree]. A case agrees, is reviewed (its outcomes equal the entry exactly),
@@ -120,13 +125,47 @@ def identity():
     return ORACLES / 'bin'
 
 
+def self_test():
+    """The harness's own rows, with two stand-in programs that print where they are and what they got."""
+    import tempfile
+    rows = []
+    with tempfile.TemporaryDirectory() as tmp:
+        t = pathlib.Path(tmp)
+        prog = t / 'prog'
+        prog.write_text('#!/bin/sh\necho "pwd=$(pwd) path=${PATH-unset} home=$HOME term=${TERM-unset} arg0=$0"\n'
+                        'for a in "$@"; do echo "arg=$a"; done\necho "err in $(pwd)" >&2\nexit 3\n')
+        prog.chmod(0o755)
+        case = dict(name='self', tool='which', argv=['$D/a/x', 'plain'], cwd='a',
+                    env={'PATH': '$D/a:$D/b', 'EXTRA': None}, files={'a/x': {'text': 'x', 'mode': 0o755}})
+        one = run(prog, case, t / 'w1' / 'oracle')
+        two = run(prog, case, t / 'w2' / 'litter')
+        out = bytes.fromhex(one[0]).decode()
+        rows.append(('two directories compare equal once masked', one == two))
+        rows.append(('$D expands in argv and env; cwd applies', 'arg=$D/a/x' in out and 'path=$D/a:$D/b' in out
+                     and 'pwd=$D/a' in out))
+        rows.append(('the directory is masked in stderr too', one[1] == 'err in $D/a\n'))
+        rows.append(('the status is kept', one[2] == 3))
+        rows.append(('HOME is the case directory', 'home=$D' in out))
+        unset = run(prog, dict(case, name='self-unset', env={'TERM': None}), t / 'w3' / 'oracle')
+        rows.append(('a null env value removes the name', 'term=unset' in bytes.fromhex(unset[0]).decode()))
+    bad = 0
+    for what, ok in rows:
+        print('%s oracle-self-test %s' % ('PASS' if ok else 'FAIL', what), flush=True)
+        bad += not ok
+    print('ORACLE-SELF-TEST rows=%d failed=%d' % (len(rows), bad), flush=True)
+    return 1 if bad else 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--bin-dir', default='target/native')
     ap.add_argument('--only')
     ap.add_argument('--field', metavar='DIR')
     ap.add_argument('--identity', action='store_true')
+    ap.add_argument('--self-test', action='store_true')
     a = ap.parse_args()
+    if a.self_test:
+        return self_test()
     if a.identity:
         identity()
         print('oracle: identity OK', flush=True)
