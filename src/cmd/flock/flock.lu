@@ -215,7 +215,7 @@ pub fn main(arg0: str, argv: List[List[byte]]) -> int {
             if o.verbose {
                 eprint("{short}: failed to get lock")
             }
-            return o.conflict
+            return 1
         }
         if o.verbose {
             print("{short}: getting lock took {seconds(time_now_ms() - t0)} seconds")
