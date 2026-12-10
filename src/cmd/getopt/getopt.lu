@@ -1,0 +1,357 @@
+//! getopt — util-linux 2.42.4's getopt(1), as card L1 measured it on Linux
+//! (glibc 2.39). It reads its own options, then reads the parameters by
+//! the optstring and long options they name, with getopt_long's rules (the
+//! one parser, src/lit/args.lu), and prints them back in order, one word
+//! each, quoted for a shell: the options, each with its argument when it
+//! takes one (`''` for an absent optional one), then ` --` and the
+//! operands. A parser error is glibc's message, prefixed by `-n`'s name or
+//! argv[0] as given; the run goes on and its status is 1. getopt's own
+//! errors add `Try 'getopt --help' for more information.` and the status
+//! is 2; `-T` answers 4.
+//!
+//! The compatible form (GETOPT_COMPATIBLE set, or a first parameter that
+//! does not start with `-`) takes that parameter as the optstring, without
+//! a leading `+` or `-`, reads none of getopt's own options and prints the
+//! words unquoted.
+//!
+//! Quoting: for sh and bash each word in single quotes, a `'` as `'\''`;
+//! for csh and tcsh also `!` and blanks escaped outside the quotes, a
+//! newline as `\n` and a backslash doubled.
+//!
+//! Clean room: getopt's manual, its --help and black-box runs of the
+//! pinned build. Its source is not read.
+
+use lit
+
+/// What one run asks for.
+struct Opts {
+    short: List[byte],
+    have_short: bool,
+    longs: List[lit.Long],
+    name: List[byte],
+    long_only: bool,
+    quiet: bool,
+    quiet_output: bool,
+    csh: bool,
+    unquoted: bool,
+    unknown: bool,
+}
+
+/// getopt's own options; it stops at the first operand.
+fn own_spec() -> lit.Spec {
+    var l = List[lit.Long]()
+    (mut l).push(lit.long("alternative", 0))
+    (mut l).push(lit.long("help", 0))
+    (mut l).push(lit.long("longoptions", 1))
+    (mut l).push(lit.long("name", 1))
+    (mut l).push(lit.long("options", 1))
+    (mut l).push(lit.long("quiet", 0))
+    (mut l).push(lit.long("quiet-output", 0))
+    (mut l).push(lit.long("shell", 1))
+    (mut l).push(lit.long("test", 0))
+    (mut l).push(lit.long("unquoted", 0))
+    (mut l).push(lit.long("unknown", 0))
+    (mut l).push(lit.long("version", 0))
+    lit.spec("+ahl:n:o:qQs:TuUV", l)
+}
+
+/// Runs getopt, invoked as `arg0`, on argv (argv[0] first); answers the status.
+pub fn main(arg0: str, argv: List[List[byte]]) -> int {
+    var name = arg0
+    if name.len == 0 {
+        name = "getopt"
+    }
+    let short = base(name)
+    var o = Opts {
+        short: List[byte](),
+        have_short: false,
+        longs: List[lit.Long](),
+        name: name.bytes(),
+        long_only: false,
+        quiet: false,
+        quiet_output: false,
+        csh: false,
+        unquoted: false,
+        unknown: false,
+    }
+    var params = List[List[byte]]()
+    (mut params).push(name.bytes())
+    if is_set("GETOPT_COMPATIBLE") || argv.len > 1 && !dashed(copy argv[1]) {
+        if argv.len < 2 {
+            return own_error(short, "missing optstring argument")
+        }
+        o.short = mode_dropped(copy argv[1])
+        o.unquoted = true
+        var k = 2
+        while k < argv.len {
+            (mut params).push(copy argv[k])
+            k += 1
+        }
+    } else {
+        let own = lit.parse(own_spec(), argv)
+        for e in own.events {
+            if e.kind == lit.kind_error() {
+                let _ = put(2, line(name.bytes(), copy e.message))
+                return try_help(short)
+            }
+            let k = text(copy e.key)
+            if k == "a" || k == "alternative" {
+                o.long_only = true
+            } else if k == "h" || k == "help" {
+                for l in lit.usage_lines("getopt", name) {
+                    print(l)
+                }
+                return 0
+            } else if k == "l" || k == "longoptions" {
+                if has_colon_item(copy e.arg) {
+                    return own_error(short, "empty long option after -l or --long argument")
+                }
+                o.longs = longs_added(copy o.longs, copy e.arg)
+            } else if k == "n" || k == "name" {
+                o.name = copy e.arg
+            } else if k == "o" || k == "options" {
+                o.short = copy e.arg
+                o.have_short = true
+            } else if k == "q" || k == "quiet" {
+                o.quiet = true
+            } else if k == "Q" || k == "quiet-output" {
+                o.quiet_output = true
+            } else if k == "s" || k == "shell" {
+                let sh = text(copy e.arg)
+                if sh == "csh" || sh == "tcsh" {
+                    o.csh = true
+                } else if sh == "sh" || sh == "bash" {
+                    o.csh = false
+                } else {
+                    return own_error(short, "unknown shell after -s or --shell argument")
+                }
+            } else if k == "T" || k == "test" {
+                return 4
+            } else if k == "u" || k == "unquoted" {
+                o.unquoted = true
+            } else if k == "U" || k == "unknown" {
+                o.unknown = true
+            } else if k == "V" || k == "version" {
+                for l in lit.version_lines("getopt") {
+                    print(l)
+                }
+                return 0
+            }
+        }
+        var from = 0
+        if !o.have_short {
+            if own.operands.len == 0 {
+                return own_error(short, "missing optstring argument")
+            }
+            o.short = copy own.operands[0]
+            from = 1
+        }
+        while from < own.operands.len {
+            (mut params).push(copy own.operands[from])
+            from += 1
+        }
+    }
+    let spec = lit.Spec {
+        short: copy o.short,
+        longs: copy o.longs,
+        long_only: o.long_only,
+        posixly: is_set("POSIXLY_CORRECT"),
+        keep_unknown: o.unknown,
+    }
+    let p = lit.parse(spec, params)
+    var out = List[byte]()
+    var bad = false
+    for e in p.events {
+        if e.kind == lit.kind_error() {
+            bad = true
+            if o.unknown {
+                word(mut out, copy e.word, o.unquoted, o.csh)
+                if e.given {
+                    word(mut out, copy e.arg, o.unquoted, o.csh)
+                }
+            } else if !o.quiet && !e.quiet {
+                let _ = put(2, line(copy o.name, copy e.message))
+            }
+        } else if e.kind == lit.kind_in_place() {
+            word(mut out, copy e.key, o.unquoted, o.csh)
+        } else {
+            (mut out).push(32 as byte)
+            (mut out).push(45 as byte)
+            if e.long {
+                (mut out).push(45 as byte)
+            }
+            for b in e.key {
+                (mut out).push(b)
+            }
+            if e.takes > 0 {
+                word(mut out, copy e.arg, o.unquoted, o.csh)
+            }
+        }
+    }
+    (mut out).push(32 as byte)
+    (mut out).push(45 as byte)
+    (mut out).push(45 as byte)
+    for x in p.operands {
+        word(mut out, copy x, o.unquoted, o.csh)
+    }
+    (mut out).push(10 as byte)
+    if !o.quiet_output {
+        let _ = put(1, out)
+    }
+    if bad {
+        return 1
+    }
+    0
+}
+
+/// `w` quoted for sh and bash, or (`csh`) for csh and tcsh.
+pub fn quoted(w: List[byte], csh: bool) -> List[byte] {
+    var out = List[byte]()
+    (mut out).push(39 as byte)
+    for b in w {
+        let c = b as int
+        if c == 39 {
+            out = lit.join(out, "'\\''".bytes())
+        } else if csh && (c == 33 || c == 32 || c == 9 || c == 11 || c == 12 || c == 13) {
+            (mut out).push(39 as byte)
+            (mut out).push(92 as byte)
+            (mut out).push(b)
+            (mut out).push(39 as byte)
+        } else if csh && c == 10 {
+            out = lit.join(out, "\\n".bytes())
+        } else if csh && c == 92 {
+            out = lit.join(out, "\\\\".bytes())
+        } else {
+            (mut out).push(b)
+        }
+    }
+    (mut out).push(39 as byte)
+    out
+}
+
+/// Appends ` ` and `w`, quoted unless `unquoted`.
+fn word(mut out: List[byte], w: List[byte], unquoted: bool, csh: bool) {
+    (mut out).push(32 as byte)
+    if unquoted {
+        for b in w {
+            (mut out).push(b)
+        }
+    } else {
+        for b in quoted(copy w, csh) {
+            (mut out).push(b)
+        }
+    }
+}
+
+/// The long options `have`, then those `spec` lists: separated by commas or
+/// blanks, each name followed by `:` when it takes an argument or `::`
+/// when the argument is optional.
+fn longs_added(have: List[lit.Long], spec: List[byte]) -> List[lit.Long] {
+    var out = copy have
+    var item = List[byte]()
+    for b in spec {
+        let c = b as int
+        if c == 44 || c == 32 || c == 9 || c == 10 {
+            long_pushed(mut out, copy item)
+            item = List[byte]()
+        } else {
+            (mut item).push(b)
+        }
+    }
+    long_pushed(mut out, copy item)
+    out
+}
+
+fn long_pushed(mut out: List[lit.Long], item: List[byte]) {
+    var n = item.len
+    var has = 0
+    if n >= 2 && item[n - 1] as int == 58 && item[n - 2] as int == 58 {
+        has = 2
+        n -= 2
+    } else if n >= 1 && item[n - 1] as int == 58 {
+        has = 1
+        n -= 1
+    }
+    if n > 0 {
+        (mut out).push(lit.Long { name: lit.sub(copy item, 0, n), has_arg: has })
+    }
+}
+
+/// Whether `spec` lists an item that is only colons.
+fn has_colon_item(spec: List[byte]) -> bool {
+    var item = 0
+    var colons = 0
+    for b in spec {
+        let c = b as int
+        if c == 44 || c == 32 || c == 9 || c == 10 {
+            if item > 0 && item == colons {
+                return true
+            }
+            item = 0
+            colons = 0
+        } else {
+            item += 1
+            if c == 58 {
+                colons += 1
+            }
+        }
+    }
+    item > 0 && item == colons
+}
+
+/// getopt's own error: the short name, the text, the `Try` line; status 2.
+fn own_error(short: str, text: str) -> int {
+    let _ = put(2, "{short}: {text}\n".bytes())
+    try_help(short)
+}
+
+fn try_help(short: str) -> int {
+    let _ = put(2, "Try '{short} --help' for more information.\n".bytes())
+    2
+}
+
+/// `PREFIX: MESSAGE` and a newline.
+fn line(prefix: List[byte], message: List[byte]) -> List[byte] {
+    lit.join(lit.join(prefix, ": ".bytes()), lit.join(message, "\n".bytes()))
+}
+
+fn put(fd: int, b: List[byte]) -> bool {
+    fs_write_chunk(fd, b) else |_| {
+        return false
+    }
+    true
+}
+
+fn is_set(key: str) -> bool {
+    let _ = env_get(key) else |e| match e {
+        missing => { return false },
+        utf8 => { return true },
+    }
+    true
+}
+
+fn dashed(w: List[byte]) -> bool {
+    w.len > 0 && w[0] as int == 45
+}
+
+/// `w` without a leading `+` or `-`.
+fn mode_dropped(w: List[byte]) -> List[byte] {
+    if w.len > 0 && (w[0] as int == 43 || w[0] as int == 45) {
+        return lit.sub(w, 1, w.len)
+    }
+    copy w
+}
+
+/// The part of `name` after its last `/`.
+fn base(name: str) -> str {
+    let b = name.bytes()
+    var k = b.len
+    while k > 0 && b[k - 1] as int != 47 {
+        k -= 1
+    }
+    str_from_utf8(lit.sub(copy b, k, b.len)) else "getopt"
+}
+
+fn text(b: List[byte]) -> str {
+    str_from_utf8(b) else ""
+}
