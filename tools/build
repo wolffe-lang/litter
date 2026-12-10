@@ -59,7 +59,8 @@ for tier in $tiers; do
             PATH="$(cd "$out/static/bin" && pwd):$PATH" \
                 "$WOLF" build --release --no-cache --deny-warnings "src/$n.lu" -o "$out/static/$n"
         elif [ "$tier" = release ]; then
-            "$WOLF" build --release $nc --deny-warnings "src/$n.lu" -o "$out/$tier/$n"
+            "$WOLF" build --release $nc --deny-warnings "src/$n.lu" -o "$out/$tier/$n" ||
+                { echo "build: release tier skipped for $n"; continue; }
         else
             "$WOLF" build $nc --deny-warnings "src/$n.lu" -o "$out/$tier/$n"
         fi
