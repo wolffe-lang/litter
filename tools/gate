@@ -1,13 +1,15 @@
 #!/bin/bash
 # Adapted from wolffe-lang/molt 81fa259f tools/gate (itself from scent bc3be25a); own code.
-# The whole local gate, in the pinned container. Every leaf runs; the first red stops it.
-#   tools/in-container tools/gate
+# The whole local gate. Every leaf runs; the first red stops it. litter builds on the host (the release
+# tier needs clang, which the oracle image does not hold); the oracles' identity and the comparison run in
+# the image (tools/in-container, tools/oracle).
+#   tools/gate
 set -euo pipefail
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 cd "$root"
 export LITTER_ROOT=$root
-if [ "${LITTER_IN_CONTAINER:-}" != 1 ]; then
-    echo "STOP: run tools/gate inside the pinned container (tools/in-container tools/gate)" >&2
+if [ "${LITTER_IN_CONTAINER:-}" = 1 ]; then
+    echo "STOP: run tools/gate on the host; it enters the oracle image where it must" >&2
     exit 2
 fi
 ulimit -c 0
@@ -16,8 +18,8 @@ python3 -I ci/fetch-retry-test.py
 python3 -I ci/oracle-image-test.py
 python3 -I tools/check-public-text --self-test
 python3 -I tools/check-public-text
+tools/in-container python3 -I tools/oracle.py --identity
 tools/fetch-toolchain
-python3 -I tools/oracle.py --identity
 tools/check-fmt
 tools/build --all
 tools/check-test
