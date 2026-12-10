@@ -2,6 +2,6 @@
 //! `which` in wolf, compared byte for byte with GNU which 2.26.
 //! Clean room: its manual, its --help and black-box runs of the pinned build.
 
-use lit
+use cmd.which
 
-fn main() -> int { lit.run("which", env_arg0(), env_args_bytes()) }
+fn main() -> int { which.main(env_arg0(), env_args_bytes()) }
