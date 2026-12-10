@@ -14,11 +14,17 @@ for Linux and for PAX.
 
 `which` follows GNU which 2.26: its PATH search, its misses and status, and its
 options (`-a`, the dot and tilde options, `--tty-only`, aliases and functions
-read from standard input), on 92 hand rows in `tests/cases/`. Its usage, help
-and version texts are litter's own, published by name in
-`tests/divergences.json`. `getopt` and `flock` answer `--help` and `--version`
-and refuse everything else by name for now. All three share one option parser
-with getopt_long's rules (`src/lit/args.lu`).
+read from standard input), on 92 hand rows in `tests/cases/`.
+
+`getopt` follows util-linux 2.42.4's: its own options, the compatible form, the
+parameters read by the user's optstring and long options (`-a`, `+`, `-` and
+`:` modes, POSIXLY_CORRECT, `-U`), and the words printed back quoted for sh,
+bash, csh or tcsh, on 70 hand rows. `flock` answers `--help` and `--version`
+and refuses everything else by name for now.
+
+The usage, help and version texts are litter's own, published by name in
+`tests/divergences.json`. All three programs share one option parser with
+getopt_long's rules and glibc's messages (`src/lit/args.lu`).
 
 ## How it is checked
 
