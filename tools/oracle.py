@@ -17,8 +17,11 @@ identical directories, with PATH=/usr/bin:/bin, LC_ALL=C, TZ=UTC, SHELL=/bin/sh,
 scratch directory. `$D` in argv[0], an argv word or an env value stands for that directory; in stdout and stderr
 the directory's path (as given and resolved) is written back as `$D`, so a program that prints absolute paths
 compares across the two directories. stdout, stderr, the status
-and, for `tree` cases, every entry's type, mode, target and bytes are compared. --self-test checks this
-machinery with stand-in programs and reads no case.
+and, for `tree` cases, every entry's type, mode, target and bytes are compared. A case may give a `script`
+instead of `argv`: `/bin/sh -c SCRIPT` runs in the case's directory with `$T` naming the program under test,
+reached through a link named for the tool at `.bin/` in that directory (so a message that prints argv[0] masks to
+`$D/.bin/TOOL` on both sides; the link is left out of `tree`); the script's own stdout, stderr and status are what
+is compared. --self-test checks this machinery with stand-in programs and reads no case.
 
 tests/divergences.json holds published differences: {name: {rule, case_sha256, oracle, litter}}, each outcome
 as [stdout hex, stderr text, status, tree]. A case agrees, is reviewed (its outcomes equal the entry exactly),
@@ -66,6 +69,8 @@ def prepare(work, case):
 def tree(work):
     out = []
     for path in sorted(work.rglob('*')):
+        if path.relative_to(work).parts[0] == '.bin':
+            continue
         st = path.lstat()
         entry = [str(path.relative_to(work)), oct(stat.S_IMODE(st.st_mode))]
         if stat.S_ISLNK(st.st_mode):
@@ -111,8 +116,16 @@ def run(binary, case, work):
         else:
             env[k] = here(v)
     cwd = work / case.get('cwd', '.')
+    if 'script' in case:
+        (work / '.bin').mkdir()
+        link = work / '.bin' / case['tool']
+        link.symlink_to(binary)
+        env['T'] = str(link)
+        argv, exe = ['/bin/sh', '-c', case['script']], '/bin/sh'
+    else:
+        argv, exe = command(case, work), str(binary)
     try:
-        r = subprocess.run(command(case, work), executable=str(binary), cwd=cwd,
+        r = subprocess.run(argv, executable=exe, cwd=cwd,
                            env=env, input=data(case.get('stdin', {})), capture_output=True,
                            timeout=case.get('timeout', 10))
         outcome = [masked(r.stdout, work).hex(), masked(r.stderr, work).decode('latin-1'), r.returncode]
