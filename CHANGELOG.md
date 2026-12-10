@@ -2,6 +2,10 @@
 
 ## Unreleased — 0.1.0
 
+- `getopt`: util-linux 2.42.4's getopt over the shared parser, with 70 hand
+  rows: its own options, the compatible form, `-U`, and quoting for sh, bash,
+  csh and tcsh. The harness lets a case give its own argv[0] and words that
+  are not UTF-8.
 - `which`: GNU which 2.26's search and options over one option parser shared
   by all three programs, with 92 hand rows; its usage, help and version texts
   are litter's own.
