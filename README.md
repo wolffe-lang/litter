@@ -33,7 +33,11 @@ result. The built image must hold each oracle at the sha256 in
 
 In CI, litter is built on the runner: wolf's release tier compiles through
 clang, which the oracle image does not hold. Only the oracles' identity check
-and the comparison run inside the image.
+and the comparison run inside the image. That clang is the runner's own and is
+not pinned: every run prints its version (`tools/check-clang-floor`, and each
+release build's `build: release clang:` line), and one below wolf's minimum
+(clang 15 for wolf 0.2.45) stops the build with wolf's own refusal rather than
+leaving a native-only build.
 
 `tools/oracle` runs every case in `tests/cases/` through the oracle and through
 litter, under the tool's own name, with `LC_ALL=C`, and compares standard
