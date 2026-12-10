@@ -14,7 +14,7 @@ for Linux and for PAX.
 
 `which` follows GNU which 2.26: its PATH search, its misses and status, and its
 options (`-a`, the dot and tilde options, `--tty-only`, aliases and functions
-read from standard input), on 57 hand rows in `tests/cases/`. Its usage, help
+read from standard input), on 92 hand rows in `tests/cases/`. Its usage, help
 and version texts are litter's own, published by name in
 `tests/divergences.json`. `getopt` and `flock` answer `--help` and `--version`
 and refuse everything else by name for now. All three share one option parser
