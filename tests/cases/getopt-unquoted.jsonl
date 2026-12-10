@@ -1,0 +1,3 @@
+{"argv": ["-u", "-o", "c::", "--", "-c", "x"], "name": "getopt-n16-u-optional-short", "tool": "getopt"}
+{"argv": ["-u", "-o", "", "-l", "baz::", "--", "--baz", "x"], "name": "getopt-n16-u-optional-long", "tool": "getopt"}
+{"argv": ["-u", "-o", "a", "--", "", "-a"], "name": "getopt-n16-u-empty-operand", "tool": "getopt"}
