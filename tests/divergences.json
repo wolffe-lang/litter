@@ -16,11 +16,11 @@
   "rule": "litter's flock does not offer --fcntl, --start or --length: open file description locks are not in wolf's standard library, so each is refused as any unknown option is, with getopt_long's message and status 64."
  },
  "flock-fcntl-conflict": {
-  "case_sha256": "f33eac227476eb4a14ad10144585963e37b48b39b0144f52a0ac1d7eb7dd590d",
+  "case_sha256": "59eae7220660898b345253d66d5f08034bc309f5ab67722ef1f5504cd92f9325",
   "litter": [
-   "",
-   "HARNESS TIMEOUT",
-   124,
+   "686f6c642d726566757365643d36340a733d36340a666c6f636b2d7374796c653d300a",
+   "$D/.bin/flock: unrecognized option '--fcntl'\nTry 'flock --help' for more information.\n$D/.bin/flock: unrecognized option '--fcntl'\nTry 'flock --help' for more information.\n",
+   0,
    null
   ],
   "oracle": [
@@ -29,7 +29,7 @@
    0,
    null
   ],
-  "rule": "litter's flock does not offer --fcntl (open file description locks are not in wolf's standard library), so the script's holder is refused and the script waits for a lock it never sees until the harness's limit; util-linux's holds the lock and the plain flock() call beside it is not refused."
+  "rule": "litter's flock does not offer --fcntl (open file description locks are not in wolf's standard library): the script's holder is refused at once (hold-refused=64, with getopt_long's message), the --fcntl run is refused the same way (status 64), and the plain flock() call beside it then finds the file free; util-linux's holds the fcntl lock and the plain call is not refused."
  },
  "flock-help": {
   "case_sha256": "a7853ed8f7348c7dfd97fe6b18f45e9b47cd89b359cd5adb1ae0049fa198978d",
