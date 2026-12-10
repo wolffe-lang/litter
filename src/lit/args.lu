@@ -67,7 +67,7 @@ pub fn long(name: str, has_arg: int) -> Long {
 
 /// A spec from an optstring and long options.
 pub fn spec(short: str, longs: List[Long]) -> Spec {
-    Spec { short: short.bytes(), longs: longs, long_only: false, posixly: false }
+    Spec { short: short.bytes(), longs: copy longs, long_only: false, posixly: false }
 }
 
 /// Parse argv (argv[0] first, never read) against `s`.
@@ -275,9 +275,9 @@ fn find_long(s: Spec, name: List[byte]) -> int {
 fn ev(kind: int, key: List[byte], long: bool, arg: List[byte], given: bool) -> Event {
     Event {
         kind: kind,
-        key: key,
+        key: copy key,
         long: long,
-        arg: arg,
+        arg: copy arg,
         given: given,
         message: List[byte](),
         word: List[byte](),
@@ -288,12 +288,12 @@ fn ev(kind: int, key: List[byte], long: bool, arg: List[byte], given: bool) -> E
 fn err(key: List[byte], long: bool, message: List[byte], word: List[byte], quiet: bool) -> Event {
     Event {
         kind: kind_error(),
-        key: key,
+        key: copy key,
         long: long,
         arg: List[byte](),
         given: false,
-        message: message,
-        word: word,
+        message: copy message,
+        word: copy word,
         quiet: quiet,
     }
 }
@@ -342,7 +342,7 @@ fn is_word(b: List[byte], s: str) -> bool {
 
 /// The bytes of `a`, then those of `b`.
 pub fn join(a: List[byte], b: List[byte]) -> List[byte] {
-    var out = a
+    var out = copy a
     for x in b {
         (mut out).push(x)
     }
