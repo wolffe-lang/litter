@@ -126,6 +126,13 @@ say(all("- %s" % j in tblk for j in ["plan"] + ALL) and "!cancelled()" in tblk a
 say("cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in WF, "T4 cancel-in-progress for pull requests only")
 say("branches: [trunk]" in WF and "schedule:" in WF and "labeled" in WF and "inputs:" in WF,
     "T4 the trunk push, the nightly, the label and the dispatch input")
+# T4, the first run. The push that creates a branch (a new repository's first push) shows GitHub no
+# changed path, so the push filter above matches nothing: ci neither runs nor registers on it, and a
+# dispatch then answers "not found on the default branch". The first pull request runs and registers
+# it, which needs a pull_request trigger that no paths filter can turn away.
+PR_ON = re.search(r"^on:\n  pull_request:\n((?:    .*\n)*)", WF, re.M)
+say(PR_ON is not None and "paths" not in PR_ON.group(1),
+    "T4 pull requests are not path-filtered, so the first one runs and registers ci")
 # T6
 say(verdict(needs_for("full", ALL)) == 0, "T6 a green full")
 say(verdict(needs_for("pr", PR)) == 0, "T6 a green pr")
