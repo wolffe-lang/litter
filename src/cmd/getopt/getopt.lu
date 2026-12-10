@@ -98,7 +98,7 @@ pub fn main(arg0: str, argv: List[List[byte]]) -> int {
             if k == "a" || k == "alternative" {
                 o.long_only = true
             } else if k == "h" || k == "help" {
-                for l in lit.usage_lines("getopt", name) {
+                for l in lit.usage_lines("getopt", short) {
                     print(l)
                 }
                 return 0
