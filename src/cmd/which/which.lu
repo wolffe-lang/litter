@@ -156,7 +156,7 @@ fn find(n: str, path: EnvVal, cwd: str, home: str, all: bool) -> bool {
 /// the current directory, `./d` and other relative ones lie under it, and
 /// a leading `~` is HOME.
 fn place(dir: str, cwd: str, home: str) -> str {
-    if dir.len == 0 || dir == "." {
+    if dir == "." {
         return "{cwd}"
     }
     if dir.starts_with("~") {
