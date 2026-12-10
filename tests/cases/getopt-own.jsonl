@@ -1,0 +1,26 @@
+{"argv": ["-n", "myprog", "-o", "a", "--", "-z"], "name": "getopt-name", "tool": "getopt"}
+{"argv": ["--name=other", "-o", "a", "--", "--zz"], "name": "getopt-name-long", "tool": "getopt"}
+{"argv": ["-q", "-o", "a", "--", "-z", "-a"], "name": "getopt-quiet", "tool": "getopt"}
+{"argv": ["-Q", "-o", "a", "--", "-a"], "name": "getopt-quiet-output", "tool": "getopt"}
+{"argv": ["-Q", "-o", "a", "--", "-z"], "name": "getopt-quiet-output-error", "tool": "getopt"}
+{"argv": ["-T"], "name": "getopt-test", "tool": "getopt"}
+{"argv": ["-T"], "env": {"GETOPT_COMPATIBLE": "1"}, "name": "getopt-test-compatible", "tool": "getopt"}
+{"argv": ["-T", "-o", "a", "--", "-a"], "name": "getopt-test-with-more", "tool": "getopt"}
+{"argv": ["--help"], "name": "getopt-help", "tool": "getopt"}
+{"argv": ["-h"], "name": "getopt-help-short", "tool": "getopt"}
+{"argv": ["-V"], "name": "getopt-version", "tool": "getopt"}
+{"argv": ["--version"], "name": "getopt-version-long", "tool": "getopt"}
+{"argv": [], "name": "getopt-no-args", "tool": "getopt"}
+{"argv": ["--"], "name": "getopt-missing-optstring", "tool": "getopt"}
+{"argv": ["-n", "x"], "name": "getopt-missing-optstring-2", "tool": "getopt"}
+{"argv": ["ab:", "-a", "-b", "x", "y"], "name": "getopt-compat-first-param", "tool": "getopt"}
+{"argv": ["-ab"], "name": "getopt-compat-first-param-dash", "tool": "getopt"}
+{"argv": ["ab:", "-a", "-b", "x"], "env": {"GETOPT_COMPATIBLE": "1"}, "name": "getopt-compat-env", "tool": "getopt"}
+{"argv": ["-o", "ab:", "--", "-a", "-b", "x"], "env": {"GETOPT_COMPATIBLE": "1"}, "name": "getopt-compat-env-options", "tool": "getopt"}
+{"argv": ["-k", "-o", "a", "--", "-a"], "name": "getopt-bad-own-option", "tool": "getopt"}
+{"argv": ["-o"], "name": "getopt-own-option-missing-arg", "tool": "getopt"}
+{"argv": ["-o", "a", "-o", "b", "--", "-a", "-b"], "name": "getopt-options-twice", "tool": "getopt"}
+{"argv": ["-U", "-o", "a", "--", "-a", "-z", "-x", "val", "rest"], "name": "getopt-unknown-U", "tool": "getopt"}
+{"argv": ["-U", "-o", "", "-l", "foo", "--", "--bar=1", "--foo", "--baz", "val"], "name": "getopt-unknown-U-long", "tool": "getopt"}
+{"argv": ["-U", "-Q", "-o", "a", "--", "-z"], "name": "getopt-unknown-U-quiet-output", "tool": "getopt"}
+{"argv": ["-o", "a", "--", "-z"], "argv0": "./mygetopt", "name": "getopt-argv0-name", "tool": "getopt"}
