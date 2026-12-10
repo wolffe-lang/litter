@@ -131,4 +131,33 @@ fn main() {
     assert(att.events.len == 1 && lit.is_same(att.events[0].arg, "1".bytes()))
     let unk2 = lit.parse(lit.spec("", [lit.long("foo", 0)]), argv(["--nope=1"]))
     assert(lit.is_same(unk2.events[0].word, "--nope=1".bytes()))
+    // short-basic, long-basic: each option event carries its rule, so getopt(1)
+    // prints `''` for an absent optional argument and nothing for a flag
+    let rules = lit.parse(
+        lit.spec("ab:c::", longs()),
+        argv(["-a", "-bx", "-c", "--foo", "--bar=y", "--baz"]),
+    )
+    var takes = ""
+    for r in rules.events {
+        takes = "{takes}{r.takes}"
+    }
+    assert(takes == "012012")
+    // unknown-U, unknown-U-long (getopt -U): an error event takes the next
+    // word when it does not start with `-`
+    var keep = lit.spec("a", List[lit.Long]())
+    keep.keep_unknown = true
+    let u = lit.parse(keep, argv(["-a", "-z", "-x", "val", "rest"]))
+    assert(u.events.len == 3 && !u.events[1].given && u.events[2].given)
+    assert(
+        lit.is_same(u.events[2].word, "-x".bytes()) && lit.is_same(u.events[2].arg, "val".bytes()),
+    )
+    assert(u.operands.len == 1 && lit.is_same(u.operands[0], "rest".bytes()))
+    var keep_long = lit.spec("", [lit.long("foo", 0)])
+    keep_long.keep_unknown = true
+    let ul = lit.parse(keep_long, argv(["--bar=1", "--foo", "--baz", "val"]))
+    assert(ul.events.len == 3 && !ul.events[0].given && ul.events[2].given && ul.operands.len == 0)
+    assert(
+        lit.is_same(ul.events[0].word, "--bar=1".bytes()) &&
+            lit.is_same(ul.events[2].arg, "val".bytes()),
+    )
 }
