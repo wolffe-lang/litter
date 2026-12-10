@@ -1,24 +1,28 @@
-//! which — GNU which 2.26's search, as card L1 measured it on Linux:
-//! each name without a `/` looked up along PATH in order, the first
+//! which — GNU which 2.26's search, as cards L1 and L2 measured it on
+//! Linux: each name without a `/` looked up along PATH in order, the first
 //! regular file this process may execute printed (every one with `-a`),
-//! each as an absolute path with `.` and `..` resolved; a name with a `/`
-//! checked as given. A miss prints `ARGV0: no NAME in (PATH)` on stderr,
-//! with PATH as it was set (`(null)` when unset), and the status is the
-//! number of names missed. Options are parsed by the one parser
-//! (src/lit/args.lu) with getopt_long's rules; a bad option is reported
-//! and the run goes on.
+//! each as an absolute path with `.`, `..` and repeated slashes resolved
+//! (two leading slashes kept); a name with a `/` checked as given. A miss
+//! prints `ARGV0: no NAME in (PATH)` on stderr, with PATH as it was set
+//! (`(null)` when unset), and the status is the number of names missed,
+//! modulo 256 as an exit status carries it. Options are parsed by the one
+//! parser (src/lit/args.lu) with getopt_long's rules; a bad option is
+//! reported and the run goes on.
 //!
 //! The options, as measured: `--skip-dot` passes over PATH elements that
-//! start with a dot; `--show-dot` prints a match found through a dot
-//! element as `./…`; `--skip-tilde` passes over elements that start with
-//! `~` or with HOME; `--show-tilde` prints a match under HOME as `~/…`
-//! (not for root); `--read-alias` (`-i`) and `--read-functions` read
-//! `alias` lines and `declare -f` output from stdin, and a name that is an
-//! alias prints the alias, then each match of its first word after a tab,
-//! while a name that is a function prints the function; `--skip-alias`
-//! and `--skip-functions` cancel them. `--tty-only`: when standard output
-//! is no terminal, a `--show-dot` or `--show-tilde` to its right is
-//! ignored (one measured row: `--read-alias` to its right still applies).
+//! start with a dot, and empty ones; `--show-dot` prints a match found
+//! through a dot or empty element as `./…`; `--skip-tilde` passes over
+//! elements that start with `~` or with HOME; `--show-tilde` prints a
+//! match under HOME as `~/…` (every match when HOME is set but empty; not
+//! for root); `--read-alias` (`-i`) and `--read-functions` read `alias`
+//! lines (the word `alias` optional) and `declare -f` output from stdin: a
+//! name that is an alias prints the alias, then each match of the first
+//! word of its quoted value after a tab (with `-a`, the name is then
+//! looked up too), while a name that is a function prints the function;
+//! `--skip-alias` and `--skip-functions` cancel them. `--tty-only`: when
+//! standard output is no terminal, a `--show-dot`, `--show-tilde` or
+//! `--skip-dot` to its right is ignored, while `--all`, `--read-alias` and
+//! `--read-functions` still apply.
 //!
 //! Clean room: GNU which's --help and manual, and black-box runs of the
 //! pinned build. Its source is not read.
