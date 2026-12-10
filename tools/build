@@ -15,7 +15,12 @@
 #              adds the flag is put first on PATH for the link. Build it on
 #              a baseline x86-64 glibc (the CI runner's Ubuntu, or an Ubuntu
 #              container).
-# Every build denies warnings.
+# Every build denies warnings. $LITTER_TARGET moves the outputs (default target/);
+# LITTER_NO_CACHE=1 passes --no-cache, so wolf compiles afresh rather than reuse its cache.
+# The release and static tiers compile with the host's own clang ($WOLF_CLANG, else
+# clang on PATH), which no pin holds: each such build first prints
+# `build: release clang: <its --version line>`, and wolf refuses one below its minimum
+# by name (tools/check-clang-floor holds both).
 set -eu
 LITTER_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export LITTER_ROOT
@@ -34,23 +39,30 @@ case "${1:-}" in
     ;;
 esac
 names=${*:-which getopt flock}
+out=${LITTER_TARGET:-target}
+nc=
+[ "${LITTER_NO_CACHE:-}" = 1 ] && nc=--no-cache
 
 for tier in $tiers; do
-    mkdir -p "target/$tier"
+    mkdir -p "$out/$tier"
+    if [ "$tier" != native ]; then
+        c=${WOLF_CLANG:-clang}
+        echo "build: release clang: $("$c" --version 2>/dev/null | head -1 || true) ($(command -v "$c" || echo "$c: not found"))"
+    fi
     for n in $names; do
         [ -f "src/$n.lu" ] || { echo "build: no program src/$n.lu" >&2; exit 2; }
         if [ "$tier" = static ]; then
             real=$(command -v cc)
-            mkdir -p target/static/bin
-            printf '#!/bin/sh\nexec %s -static "$@"\n' "$real" >target/static/bin/cc
-            chmod +x target/static/bin/cc
-            PATH="$LITTER_ROOT/target/static/bin:$PATH" \
-                "$WOLF" build --release --no-cache --deny-warnings "src/$n.lu" -o "target/static/$n"
+            mkdir -p "$out/static/bin"
+            printf '#!/bin/sh\nexec %s -static "$@"\n' "$real" >"$out/static/bin/cc"
+            chmod +x "$out/static/bin/cc"
+            PATH="$(cd "$out/static/bin" && pwd):$PATH" \
+                "$WOLF" build --release --no-cache --deny-warnings "src/$n.lu" -o "$out/static/$n"
         elif [ "$tier" = release ]; then
-            "$WOLF" build --release --deny-warnings "src/$n.lu" -o "target/$tier/$n"
+            "$WOLF" build --release $nc --deny-warnings "src/$n.lu" -o "$out/$tier/$n"
         else
-            "$WOLF" build --deny-warnings "src/$n.lu" -o "target/$tier/$n"
+            "$WOLF" build $nc --deny-warnings "src/$n.lu" -o "$out/$tier/$n"
         fi
-        echo "build: target/$tier/$n"
+        echo "build: $out/$tier/$n"
     done
 done
