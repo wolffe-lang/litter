@@ -157,13 +157,13 @@ fn find(n: str, path: EnvVal, cwd: str, home: str, all: bool) -> bool {
 /// a leading `~` is HOME.
 fn place(dir: str, cwd: str, home: str) -> str {
     if dir.len == 0 || dir == "." {
-        return cwd
+        return "{cwd}"
     }
     if dir.starts_with("~") {
         return "{home}{dir[1..]}"
     }
     if dir.starts_with("/") {
-        return dir
+        return "{dir}"
     }
     if dir.starts_with("./") {
         return "{cwd}/{dir[2..]}"
@@ -175,7 +175,7 @@ fn place(dir: str, cwd: str, home: str) -> str {
 /// `/`, else under the current directory, with a leading `./` dropped.
 fn absolute(n: str, cwd: str) -> str {
     if n.starts_with("/") {
-        return n
+        return "{n}"
     }
     if n.starts_with("./") {
         return "{cwd}/{n[2..]}"
