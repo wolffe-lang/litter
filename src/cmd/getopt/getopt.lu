@@ -1,22 +1,30 @@
-//! getopt — util-linux 2.42.4's getopt(1), as card L1 measured it on Linux
-//! (glibc 2.39). It reads its own options, then reads the parameters by
-//! the optstring and long options they name, with getopt_long's rules (the
-//! one parser, src/lit/args.lu), and prints them back in order, one word
-//! each, quoted for a shell: the options, each with its argument when it
-//! takes one (`''` for an absent optional one), then ` --` and the
-//! operands. A parser error is glibc's message, prefixed by `-n`'s name or
-//! argv[0] as given; the run goes on and its status is 1. getopt's own
-//! errors add `Try 'getopt --help' for more information.` and the status
-//! is 2; `-T` answers 4.
+//! getopt — util-linux 2.42.4's getopt(1), as cards L1 and L2 measured it
+//! on Linux (glibc 2.39). It reads its own options up to its first operand
+//! (each at once: `-T` answers 4, `-h` and `-V` print, a bad option or an
+//! unknown `-s` shell stops it), then reads the parameters by the optstring
+//! and long options they name, with getopt_long's rules (the one parser,
+//! src/lit/args.lu), and prints them back in order, one word each, quoted
+//! for a shell: the options, each with its argument when it takes one (`''`
+//! for an absent optional one), then ` --` and the operands. A parser error
+//! is glibc's message, prefixed by `-n`'s name or argv[0] as given; the run
+//! goes on and its status is 1. getopt's own errors use the short name of
+//! argv[0], add `Try 'NAME --help' for more information.` and the status
+//! is 2. `-l` takes names separated by commas, blanks, tabs or newlines;
+//! an item that is only colons is refused.
+//!
+//! `-U` prints each error's word in place (for an error inside a cluster,
+//! the word before the cluster, argv[0] when it comes first) and takes the
+//! next word with it when that word does not start with `-`; under
+//! POSIXLY_CORRECT it keeps nothing.
 //!
 //! The compatible form (GETOPT_COMPATIBLE set, or a first parameter that
 //! does not start with `-`) takes that parameter as the optstring, without
-//! a leading `+` or `-`, reads none of getopt's own options and prints the
-//! words unquoted.
+//! a leading `+` or `-` (none at all when there is no parameter), reads
+//! none of getopt's own options and prints the words unquoted.
 //!
 //! Quoting: for sh and bash each word in single quotes, a `'` as `'\''`;
-//! for csh and tcsh also `!` and blanks escaped outside the quotes, a
-//! newline as `\n` and a backslash doubled.
+//! for csh and tcsh also `!` and blanks (space, tab, `\v`, `\f`, `\r`)
+//! escaped outside the quotes, a newline as `\n` and a backslash doubled.
 //!
 //! Clean room: getopt's manual, its --help and black-box runs of the
 //! pinned build. Its source is not read.
