@@ -390,7 +390,9 @@ fn stdin_lines() -> List[str] {
 }
 
 /// `alias NAME='VALUE'` lines (bash's `alias` output): each is printed as
-/// read; its first word is VALUE's first word.
+/// read; its first word is the first word of VALUE in single or double
+/// quotes, and none when VALUE is unquoted (card L2: `alias ll=x` prints
+/// the alias alone).
 fn read_aliases(lines: List[str]) -> List[Def] {
     var out = List[Def]()
     for line in lines {
@@ -402,12 +404,16 @@ fn read_aliases(lines: List[str]) -> List[Def] {
         if eq <= 0 {
             continue
         }
-        var value = rest[eq + 1..]
-        if value.starts_with("'") && value.ends_with("'") && value.len >= 2 {
-            value = value[1..value.len - 1]
+        let value = rest[eq + 1..]
+        let single = value.starts_with("'") && value.ends_with("'")
+        let double = value.starts_with("\"") && value.ends_with("\"")
+        var first = ""
+        if value.len >= 2 && (single || double) {
+            let inner = value[1..value.len - 1]
+            let sp = inner.find(" ") else inner.len
+            first = inner[0..sp]
         }
-        let sp = value.find(" ") else value.len
-        (mut out).push(Def { name: rest[0..eq], lines: [line], first: value[0..sp] })
+        (mut out).push(Def { name: rest[0..eq], lines: [line], first: first })
     }
     out
 }
