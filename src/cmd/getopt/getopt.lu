@@ -197,7 +197,7 @@ pub fn main(arg0: str, argv: List[List[byte]]) -> int {
             for b in e.key {
                 (mut out).push(b)
             }
-            if e.takes > 0 {
+            if e.given {
                 word(mut out, copy e.arg, o.unquoted, o.csh)
             }
         }
