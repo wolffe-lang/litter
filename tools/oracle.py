@@ -132,7 +132,7 @@ def self_test():
     with tempfile.TemporaryDirectory() as tmp:
         t = pathlib.Path(tmp)
         prog = t / 'prog'
-        prog.write_text('#!/bin/sh\necho "pwd=$(pwd) path=${PATH-unset} home=$HOME term=${TERM-unset} arg0=$0"\n'
+        prog.write_text('#!/bin/sh\necho "pwd=$(pwd) path=${PATH-unset} home=$HOME tz=$(/usr/bin/env | /usr/bin/grep -c ^TZ=) arg0=$0"\n'
                         'for a in "$@"; do echo "arg=$a"; done\necho "err in $(pwd)" >&2\nexit 3\n')
         prog.chmod(0o755)
         case = dict(name='self', tool='which', argv=['$D/a/x', 'plain'], cwd='a',
@@ -146,8 +146,8 @@ def self_test():
         rows.append(('the directory is masked in stderr too', one[1] == 'err in $D/a\n'))
         rows.append(('the status is kept', one[2] == 3))
         rows.append(('HOME is the case directory', 'home=$D' in out))
-        unset = run(prog, dict(case, name='self-unset', env={'TERM': None}), t / 'w3' / 'oracle')
-        rows.append(('a null env value removes the name', 'term=unset' in bytes.fromhex(unset[0]).decode()))
+        unset = run(prog, dict(case, name='self-unset', env={'TZ': None}), t / 'w3' / 'oracle')
+        rows.append(('a null env value removes the name', 'tz=1' in out and 'tz=0' in bytes.fromhex(unset[0]).decode()))
     bad = 0
     for what, ok in rows:
         print('%s oracle-self-test %s' % ('PASS' if ok else 'FAIL', what), flush=True)
