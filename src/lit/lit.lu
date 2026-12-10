@@ -32,6 +32,17 @@ pub fn synopsis(tool: str, name: str) -> List[str] {
 /// The usage text for program `tool` run as `name`.
 pub fn usage_lines(tool: str, name: str) -> List[str] {
     var lines = synopsis(tool, name)
+    if tool == "which" {
+        (mut lines).push("Write the full path of each COMMAND found in PATH to standard output.")
+        (mut lines).push("")
+        (mut lines).push("  -a, --all      print every match in PATH, not only the first")
+        (mut lines).push("      --help     display this help and exit")
+        (mut lines).push("  -v, -V, --version  output version information and exit")
+        (mut lines).push("")
+        (mut lines).push("The status is the number of COMMANDs not found.")
+        (mut lines).push("litter home page: <https://github.com/wolffe-lang/litter>.")
+        return lines
+    }
     (mut lines).push("")
     (mut lines).push("      --help     display this help and exit")
     (mut lines).push("      --version  output version information and exit")
