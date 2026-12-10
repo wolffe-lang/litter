@@ -1,9 +1,9 @@
 //! The command line shared by litter's three programs. Each program names
 //! itself by argv[0] as given, as the tools it follows do; its usage text is
-//! litter's own and lists only what this build does. `run` is the stand-in
-//! for a program not yet written (flock): it answers `--help` and
-//! `--version` and refuses everything else by name, with the usage status
-//! of the tool it stands in for.
+//! litter's own and lists only what this build does. `run` was the stand-in
+//! each program began as, and no program uses it now: it answers `--help`
+//! and `--version` and refuses everything else by name, with the usage
+//! status of the tool it stands in for.
 
 /// The version text of program `tool`: litter's own, not the oracle's.
 pub fn version_lines(tool: str) -> List[str] {
