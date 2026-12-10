@@ -243,7 +243,7 @@ fn search(n: str, w: Where, want: Want, lead: str) -> bool {
     }
     var found = false
     for dir in w.path.value.split(":") {
-        if want.skip_dot && dir.starts_with(".") {
+        if want.skip_dot && (dir.starts_with(".") || dir.len == 0) {
             continue
         }
         if want.skip_tilde && (dir.starts_with("~") || w.home.len > 0 && dir.starts_with(w.home)) {
