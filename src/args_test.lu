@@ -1,0 +1,134 @@
+//! member: false
+//! The one option parser (src/lit/args.lu) against the rows card L1
+//! measured on Linux (glibc 2.39), each named for its probe case.
+
+use lit
+
+fn argv(words: List[str]) -> List[List[byte]] {
+    var out = List[List[byte]]()
+    (mut out).push("prog".bytes())
+    for w in words {
+        (mut out).push(w.bytes())
+    }
+    out
+}
+
+/// The events and operands as one line: `-a -b=x --long=y ?msg | op op`.
+fn show(p: lit.Parsed) -> str {
+    var out = List[byte]()
+    for e in p.events {
+        if out.len > 0 {
+            (mut out).push(32 as byte)
+        }
+        if e.kind == lit.kind_error() {
+            out = lit.join(out, "?".bytes())
+            out = lit.join(out, e.message)
+        } else if e.kind == lit.kind_in_place() {
+            out = lit.join(out, "@".bytes())
+            out = lit.join(out, e.key)
+        } else {
+            if e.long {
+                out = lit.join(out, "--".bytes())
+            } else {
+                out = lit.join(out, "-".bytes())
+            }
+            out = lit.join(out, e.key)
+            if e.given {
+                out = lit.join(out, "=".bytes())
+                out = lit.join(out, e.arg)
+            }
+        }
+    }
+    out = lit.join(out, " |".bytes())
+    for o in p.operands {
+        out = lit.join(out, " ".bytes())
+        out = lit.join(out, o)
+    }
+    str_from_utf8(out) else "(not UTF-8)"
+}
+
+fn short(opts: str, words: List[str]) -> str {
+    show(lit.parse(lit.spec(opts, List[lit.Long]()), argv(words)))
+}
+
+fn longs() -> List[lit.Long] {
+    var l = List[lit.Long]()
+    (mut l).push(lit.long("foo", 0))
+    (mut l).push(lit.long("bar", 1))
+    (mut l).push(lit.long("baz", 2))
+    (mut l).push(lit.long("foobar", 0))
+    (mut l).push(lit.long("foobaz", 0))
+    l
+}
+
+fn long(words: List[str]) -> str {
+    show(lit.parse(lit.spec("", longs()), argv(words)))
+}
+
+fn main() {
+    // short-basic, short-cluster, short-attached, optional-short-separate
+    assert(short("ab:c::", ["-a", "-b", "x", "-cy", "-c", "rest"]) == "-a -b=x -c=y -c | rest")
+    assert(short("ab:c", ["-acb", "val", "more"]) == "-a -c -b=val | more")
+    assert(short("b:", ["-bvalue"]) == "-b=value |")
+    assert(short("c::", ["-c", "val"]) == "-c | val")
+    // short-missing-arg, short-unknown, short-unknown-cluster
+    assert(short("b:", ["-b"]) == "?option requires an argument -- 'b' |")
+    assert(short("a", ["-z"]) == "?invalid option -- 'z' |")
+    assert(short("a", ["-az"]) == "-a ?invalid option -- 'z' |")
+    // permute, option-after-params, plus-prefix, minus-prefix
+    assert(short("ab", ["x", "-a", "y", "-b", "z"]) == "-a -b | x y z")
+    assert(short("a", ["-a", "x", "-n", "y"]) == "-a ?invalid option -- 'n' | x y")
+    assert(short("+ab", ["x", "-a"]) == " | x -a")
+    assert(short("-ab", ["x", "-a", "y"]) == "@x -a @y |")
+    // posixly-correct
+    var posix = lit.spec("ab", List[lit.Long]())
+    posix.posixly = true
+    assert(show(lit.parse(posix, argv(["x", "-a"]))) == " | x -a")
+    // double-dash-in-args, lone-dash
+    assert(short("a", ["-a", "--", "-a"]) == "-a | -a")
+    assert(short("a", ["-", "-a"]) == "-a | -")
+    // colon-leading: errors are still events, marked quiet
+    let quiet = lit.parse(lit.spec(":ab:", List[lit.Long]()), argv(["-z", "-b"]))
+    assert(quiet.events.len == 2 && quiet.events[0].quiet && quiet.events[1].quiet)
+    // long-basic, long-optarg-separate, long-empty-value
+    assert(
+        long(["--foo", "--bar", "x", "--bar=y", "--baz", "--baz=z"]) ==
+            "--foo --bar=x --bar=y --baz --baz=z |",
+    )
+    assert(long(["--baz", "value"]) == "--baz | value")
+    assert(long(["--bar=", "--bar", ""]) == "--bar= --bar= |")
+    // long-abbrev, long-exact-beats-abbrev, long-ambiguous, long-unknown
+    assert(long(["--ba"]) == "?option '--ba' is ambiguous; possibilities: '--bar' '--baz' |")
+    assert(long(["--foo"]) == "--foo |")
+    assert(
+        long(["--foob"]) == "?option '--foob' is ambiguous; possibilities: '--foobar' '--foobaz' |",
+    )
+    assert(
+        long(["--fooba"]) ==
+            "?option '--fooba' is ambiguous; possibilities: '--foobar' '--foobaz' |",
+    )
+    assert(long(["--foobar"]) == "--foobar |")
+    assert(long(["--nope"]) == "?unrecognized option '--nope' |")
+    // long-noarg-given, long-reqarg-missing
+    assert(long(["--foo=x"]) == "?option '--foo' doesn't allow an argument |")
+    assert(long(["--bar"]) == "?option '--bar' requires an argument |")
+    // alternative, alternative-short-fallback (getopt -a)
+    var alt = lit.spec("", longs())
+    alt.long_only = true
+    assert(show(lit.parse(alt, argv(["-foo", "-bar", "x"]))) == "--foo --bar=x |")
+    var fallback = lit.spec("f", [lit.long("foo", 0)])
+    fallback.long_only = true
+    assert(show(lit.parse(fallback, argv(["-f", "-fo"]))) == "-f --foo |")
+    // nonascii-arg: bytes pass through
+    var odd = argv(["-a"])
+    var e = List[byte]()
+    (mut e).push(233 as byte)
+    (mut odd).push(e)
+    let p = lit.parse(lit.spec("a", List[lit.Long]()), odd)
+    assert(p.operands.len == 1 && p.operands[0].len == 1 && p.operands[0][0] as int == 233)
+    // an attached long argument; an error keeps the word it was read in (getopt -U keeps it as given)
+    let att = lit.parse(lit.spec("", longs()), argv(["--bar=1"]))
+    assert(att.events.len == 1 && lit.is_same(att.events[0].arg, "1".bytes()))
+    let unk2 = lit.parse(lit.spec("", [lit.long("foo", 0)]), argv(["--nope=1"]))
+    assert(lit.is_same(unk2.events[0].word, "--nope=1".bytes()))
+}
