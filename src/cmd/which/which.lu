@@ -1,0 +1,229 @@
+//! which — GNU which 2.26's search, as card L1 measured it on Linux:
+//! each name without a `/` looked up along PATH in order, the first
+//! regular file this process may execute printed (every one with `-a`),
+//! each as an absolute path; a name with a `/` checked as given. A miss
+//! prints `ARGV0: no NAME in (PATH)` on stderr, with PATH as it was set
+//! (`(null)` when unset), and the status is the number of names missed.
+//! Options are parsed by the one parser (src/lit/args.lu) with
+//! getopt_long's rules; a bad option is reported and the run goes on.
+//!
+//! Clean room: GNU which's --help and manual, and black-box runs of the
+//! pinned build. Its source is not read.
+
+use lit
+
+/// What one run asks for.
+struct Want {
+    all: bool,
+    names: List[List[byte]],
+}
+
+fn options() -> lit.Spec {
+    var l = List[lit.Long]()
+    for n in [
+        "version",
+        "help",
+        "skip-dot",
+        "skip-tilde",
+        "show-dot",
+        "show-tilde",
+        "tty-only",
+        "all",
+        "read-alias",
+        "skip-alias",
+        "read-functions",
+        "skip-functions",
+    ] {
+        (mut l).push(lit.long(n, 0))
+    }
+    lit.spec("aivV", l)
+}
+
+/// Runs which, invoked as `arg0`, on argv (argv[0] first); answers the status.
+pub fn main(arg0: str, argv: List[List[byte]]) -> int {
+    var name = arg0
+    if name.len == 0 {
+        name = "which"
+    }
+    let p = lit.parse(options(), argv)
+    var want = Want { all: false, names: copy p.operands }
+    for e in p.events {
+        if e.kind == lit.kind_error() {
+            eprint("{name}: {text(copy e.message)}")
+        } else {
+            let k = text(copy e.key)
+            if k == "a" || k == "all" {
+                want.all = true
+            } else if k == "v" || k == "V" || k == "version" {
+                for line in lit.version_lines("which") {
+                    print(line)
+                }
+                return 0
+            } else if k == "help" {
+                for line in lit.usage_lines("which", name) {
+                    print(line)
+                }
+                return 0
+            } else {
+                eprint("{name}: not in this build of litter's which: {option_word(e.long, k)}")
+                return 255
+            }
+        }
+    }
+    if want.names.len == 0 {
+        for line in lit.usage_lines("which", name) {
+            eprint(line)
+        }
+        return 255
+    }
+    let path = env_val("PATH")
+    if path.bad {
+        eprint("{name}: PATH is not UTF-8, which this build cannot search")
+        return 255
+    }
+    let cwd = os_cwd() else "."
+    let home = env_get("HOME") else ""
+    var missed = 0
+    for raw in want.names {
+        let n = str_from_utf8(copy raw) else |_| {
+            eprint("{name}: a name that is not UTF-8 cannot be looked up in this build")
+            missed += 1
+            continue
+        }
+        if !find(n, path, cwd, home, want.all) {
+            if n.contains("/") {
+                eprint("{name}: no {base(n)} in ({shown_dir(n)})")
+            } else if path.set {
+                eprint("{name}: no {n} in ({path.value})")
+            } else {
+                eprint("{name}: no {n} in ((null))")
+            }
+            missed += 1
+        }
+    }
+    if missed > 255 {
+        return 255
+    }
+    missed
+}
+
+/// An environment variable: whether it is set, its value, and whether
+/// the host holds it in bytes that are not UTF-8.
+struct EnvVal {
+    set: bool,
+    value: str,
+    bad: bool,
+}
+
+fn env_val(n: str) -> EnvVal {
+    let v = env_get(n) else |e| match e {
+        missing => { return EnvVal { set: false, value: "", bad: false } },
+        utf8 => { return EnvVal { set: false, value: "", bad: true } },
+    }
+    EnvVal { set: true, value: v, bad: false }
+}
+
+/// Look `n` up; print what is found; answer whether anything was.
+fn find(n: str, path: EnvVal, cwd: str, home: str, all: bool) -> bool {
+    if n.contains("/") {
+        if executable(n) {
+            print(absolute(n, cwd))
+            return true
+        }
+        return false
+    }
+    // An unset or empty PATH searches nothing (rows path-unset, path-empty);
+    // an empty element of a longer PATH is the current directory.
+    if !path.set || path.value.len == 0 {
+        return false
+    }
+    var found = false
+    for dir in path.value.split(":") {
+        let where = place(dir, cwd, home)
+        let candidate = "{where}/{n}"
+        if executable(candidate) {
+            print(candidate)
+            found = true
+            if !all {
+                return true
+            }
+        }
+    }
+    found
+}
+
+/// A PATH element as the absolute directory it names: empty and `.` are
+/// the current directory, `./d` and other relative ones lie under it, and
+/// a leading `~` is HOME.
+fn place(dir: str, cwd: str, home: str) -> str {
+    if dir.len == 0 || dir == "." {
+        return cwd
+    }
+    if dir.starts_with("~") {
+        return "{home}{dir[1..]}"
+    }
+    if dir.starts_with("/") {
+        return dir
+    }
+    if dir.starts_with("./") {
+        return "{cwd}/{dir[2..]}"
+    }
+    "{cwd}/{dir}"
+}
+
+/// A name with a `/`, as an absolute path: as given when it starts with
+/// `/`, else under the current directory, with a leading `./` dropped.
+fn absolute(n: str, cwd: str) -> str {
+    if n.starts_with("/") {
+        return n
+    }
+    if n.starts_with("./") {
+        return "{cwd}/{n[2..]}"
+    }
+    "{cwd}/{n}"
+}
+
+/// A regular file (a final link followed) this process may execute.
+fn executable(p: str) -> bool {
+    let r = fs_stat(p) else |_| { return false }
+    if r[0] != 0 {
+        return false
+    }
+    fs_access(p, 1) else |_| { return false }
+    true
+}
+
+/// The last component of a name with a `/`.
+fn base(n: str) -> str {
+    var at = 0
+    var k = 0
+    for c in n.bytes() {
+        k += 1
+        if c as int == 47 {
+            at = k
+        }
+    }
+    n[at..]
+}
+
+/// The directory part of a name with a `/`, as GNU's message shows it:
+/// as given when absolute, else with `./` in front (row rel-slash-arg).
+fn shown_dir(n: str) -> str {
+    let b = base(n)
+    let d = n[0..n.len - b.len - 1]
+    if n.starts_with("/") || d.starts_with(".") {
+        return d
+    }
+    "./{d}"
+}
+
+fn text(b: List[byte]) -> str {
+    str_from_utf8(b) else "?"
+}
+
+fn option_word(long: bool, k: str) -> str {
+    if long {
+        return "--{k}"
+    }
+    "-{k}"
+}
