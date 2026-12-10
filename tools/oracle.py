@@ -190,6 +190,13 @@ def self_test():
               == './mygetopt' and command(case, t)[0] == 'which')
         check(rows, 'an argv word may be bytes, given as base64', lambda: b'arg=\xe9t\xe9\n' in bytes.fromhex(
             run(prog, dict(case, argv=[{'base64': '6XTp'}]), t / 'w4' / 'oracle')[0]))
+        script = dict(name='self-script', tool='flock', script='"$T" one "two words"; echo "s=$?"; ls -a', tree=True)
+        check(rows, 'a script case runs the program as $T, by a link the mask makes equal on both sides',
+              lambda: run(prog, script, t / 'w5' / 'oracle')[:3] == run(prog, script, t / 'w6' / 'litter')[:3]
+              and b'arg0=$D/.bin/flock\narg=one\narg=two words\ns=3\n' in bytes.fromhex(
+                  run(prog, script, t / 'w7' / 'oracle')[0]))
+        check(rows, "a script case's link is not part of the directory compared",
+              lambda: run(prog, script, t / 'w8' / 'oracle')[3] == [])
     rows.append(('names that differ only in case are caught', clash(['which-opt-v', 'which-opt-V']) is not None
                  and clash(['which-opt-v-lower', 'which-opt-v-upper']) is None))
     bad = 0
