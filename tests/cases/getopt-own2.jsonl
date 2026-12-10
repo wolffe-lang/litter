@@ -1,0 +1,18 @@
+{"argv": ["-o", "a", "x", "-n", "y"], "name": "getopt-n11-own-after-operand", "tool": "getopt"}
+{"argv": ["-o", "a", "x", "-a"], "name": "getopt-n11-own-a-after-operand", "tool": "getopt"}
+{"argv": ["-n", "y", "-o", "a", "x"], "name": "getopt-n11-own-n-before", "tool": "getopt"}
+{"argv": ["-T", "-k"], "name": "getopt-n12-test-then-bad", "tool": "getopt"}
+{"argv": ["-k", "-T"], "name": "getopt-n12-bad-then-test", "tool": "getopt"}
+{"argv": ["-o", "a", "-T"], "name": "getopt-n12-options-then-test", "tool": "getopt"}
+{"argv": ["-s", "zsh", "-T"], "name": "getopt-n12-shell-then-test", "tool": "getopt"}
+{"argv": ["-T", "-s", "zsh"], "name": "getopt-n12-test-then-shell", "tool": "getopt"}
+{"argv": ["--qu", "-o", "a", "--", "-a"], "name": "getopt-n13-qu", "tool": "getopt"}
+{"argv": ["--u", "-o", "a", "--", "-a"], "name": "getopt-n13-u", "tool": "getopt"}
+{"argv": ["--sh=csh", "-o", "a", "--", "it's"], "name": "getopt-n13-sh", "tool": "getopt"}
+{"argv": ["--longopt=foo", "-o", "", "--", "--foo"], "name": "getopt-n13-longopt", "tool": "getopt"}
+{"argv": ["--al", "-o", "", "-l", "foo", "--", "-foo"], "name": "getopt-n13-al", "tool": "getopt"}
+{"argv": [], "argv0": "./mygetopt", "name": "getopt-n14-argv0-no-args", "tool": "getopt"}
+{"argv": ["-k"], "argv0": "./mygetopt", "name": "getopt-n14-argv0-bad", "tool": "getopt"}
+{"argv": ["-s", "zsh", "-o", "a", "--", "x"], "argv0": "./mygetopt", "name": "getopt-n14-argv0-shell", "tool": "getopt"}
+{"argv": ["-o", "", "-l", "foo,:", "--", "x"], "argv0": "./mygetopt", "name": "getopt-n14-argv0-colons", "tool": "getopt"}
+{"argv": ["-o", "a", "--", "-z"], "argv0": "./mygetopt", "name": "getopt-n14-argv0-parse", "tool": "getopt"}
