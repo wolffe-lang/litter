@@ -405,15 +405,22 @@ pub fn timeout_ms(w: str) -> int {
     var mant = 0
     var digits = 0
     var frac = 0
+    // every product stays inside 32 bits, as lupin's int does: digits past
+    // the ninth significant one shift the scale instead
+    var lost = 0
     while i < b.len && b[i] as int >= 48 && b[i] as int <= 57 {
-        mant = mant * 10 + (b[i] as int - 48)
+        if mant < 100000000 {
+            mant = mant * 10 + (b[i] as int - 48)
+        } else {
+            lost += 1
+        }
         digits += 1
         i += 1
     }
     if i < b.len && b[i] as int == 46 {
         i += 1
         while i < b.len && b[i] as int >= 48 && b[i] as int <= 57 {
-            if frac < 9 {
+            if mant < 100000000 {
                 mant = mant * 10 + (b[i] as int - 48)
                 frac += 1
             }
@@ -453,14 +460,18 @@ pub fn timeout_ms(w: str) -> int {
     if negative && mant > 0 {
         return -2
     }
-    // seconds = mant * 10^(exp - frac); milliseconds = mant * 10^(exp - frac + 3)
-    var scale = exp - frac + 3
+    // seconds = mant * 10^(exp + lost - frac); milliseconds three places
+    // more, held below 2000000000 (about 23 days: past it, a wait that long)
+    var scale = exp + lost - frac + 3
     var ms = mant
-    while scale > 0 && ms < 1000000000000 {
+    while scale > 0 && ms <= 200000000 {
         ms = ms * 10
         scale -= 1
     }
-    while scale < 0 {
+    if scale > 0 && ms > 0 {
+        return 2000000000
+    }
+    while scale < 0 && ms > 0 {
         ms = ms / 10
         scale += 1
     }
@@ -505,16 +516,20 @@ pub fn fd_number(w: str) -> int {
         return -1
     }
     var n = 0
+    var big = false
     for x in b {
         let c = x as int
         if c < 48 || c > 57 {
             return -1
         }
-        if n <= 2147483647 {
+        // past 2147483647 without leaving 32 bits
+        if n > 214748364 || n == 214748364 && c - 48 > 7 {
+            big = true
+        } else if !big {
             n = n * 10 + (c - 48)
         }
     }
-    if n > 2147483647 {
+    if big {
         return -2
     }
     n
