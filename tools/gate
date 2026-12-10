@@ -20,6 +20,7 @@ python3 -I tools/check-public-text --self-test
 python3 -I tools/check-public-text
 tools/in-container python3 -I tools/oracle.py --identity
 tools/fetch-toolchain
+tools/check-clang-floor
 tools/check-fmt
 tools/build --all
 tools/check-test

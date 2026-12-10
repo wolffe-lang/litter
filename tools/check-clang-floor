@@ -1,0 +1,53 @@
+#!/bin/sh
+# check-clang-floor — the release tier's clang is the host's own, not pinned (on CI, the runner image's), so
+# every run names it, and one below wolf's minimum must stop the build by name, never leave a native-only
+# build behind. Own code.
+#
+#   tools/check-clang-floor
+#
+# Rows, each printed PASS or FAIL:
+#   named     tools/build --release prints `build: release clang: <its --version line>` before building.
+#   floor     with a stand-in clang that reports version 3.0.0 (as WOLF_CLANG and first on PATH),
+#             tools/build --all exits nonzero, wolf's refusal (`the release tier requires clang >=`) is in
+#             its output, and no release binary is left.
+# Exit 1 when any row fails.
+set -u
+LITTER_ROOT=$(cd "$(dirname "$0")/.." && pwd)
+export LITTER_ROOT
+cd "$LITTER_ROOT"
+. tools/lib-toolchain.sh
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/litter-clang-floor.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+fail=0
+real=${WOLF_CLANG:-clang}
+echo "check-clang-floor: the host's clang: $("$real" --version 2>/dev/null | head -1 || echo 'none found')"
+
+LITTER_TARGET=$tmp/named tools/build --release which >"$tmp/named.out" 2>&1
+rc=$?
+if [ "$rc" = 0 ] && grep -q '^build: release clang: ' "$tmp/named.out"; then
+    echo "PASS named: $(grep '^build: release clang: ' "$tmp/named.out" | head -1)"
+else
+    echo "FAIL named: exit $rc, no 'build: release clang:' line"
+    sed 's/^/  /' "$tmp/named.out" | tail -5
+    fail=1
+fi
+
+mkdir -p "$tmp/bin"
+cat >"$tmp/bin/clang" <<'EOF'
+#!/bin/sh
+case "$*" in *--version*) echo "clang version 3.0.0 (a stand-in below every minimum)"; echo "Target: none"; exit 0 ;; esac
+echo "stand-in clang: refusing to compile" >&2
+exit 1
+EOF
+chmod +x "$tmp/bin/clang"
+PATH="$tmp/bin:$PATH" WOLF_CLANG="$tmp/bin/clang" LITTER_TARGET=$tmp/floor tools/build --all which >"$tmp/floor.out" 2>&1
+rc=$?
+if [ "$rc" != 0 ] && grep -q 'the release tier requires clang >=' "$tmp/floor.out" && [ ! -e "$tmp/floor/release/which" ]; then
+    echo "PASS floor: exit $rc; $(grep -o 'the release tier requires clang >=[^;]*' "$tmp/floor.out" | head -1)"
+else
+    echo "FAIL floor: exit $rc, release binary $([ -e "$tmp/floor/release/which" ] && echo present || echo absent)"
+    sed 's/^/  /' "$tmp/floor.out" | tail -8
+    fail=1
+fi
+[ "$fail" = 0 ] && echo "PASS clang-floor" || echo "FAIL clang-floor"
+exit $fail

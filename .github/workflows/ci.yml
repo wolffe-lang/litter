@@ -148,6 +148,10 @@ jobs:
         run: tools/in-container python3 -I tools/oracle.py --identity
       - name: Stage the digest-pinned toolchain
         run: tools/fetch-toolchain
+      # The release tier compiles with the runner's own clang, which is not pinned and moves
+      # with the runner image: named here, and one below wolf's minimum stops the build.
+      - name: The runner's clang, named, and wolf's floor under it
+        run: tools/check-clang-floor
       - name: Format and both compiler tiers
         run: tools/check-fmt && tools/build --all
       - name: Checked tests with explicit native-fallback reruns, native and lupin
@@ -176,6 +180,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: tools/fetch-toolchain
+      - run: tools/check-clang-floor
       - run: tools/check-fmt
       - run: tools/build --all
       - run: tools/check-test
