@@ -1,0 +1,8 @@
+{"argv": ["-o", "ab:c::", "--", "-a", "-b", "x", "-cy", "-c", "rest"], "name": "getopt-short-basic", "tool": "getopt"}
+{"argv": ["-o", "ab:c", "--", "-acb", "val", "more"], "name": "getopt-short-cluster", "tool": "getopt"}
+{"argv": ["-o", "b:", "--", "-bvalue"], "name": "getopt-short-attached", "tool": "getopt"}
+{"argv": ["-o", "b:", "--", "-b"], "name": "getopt-short-missing-arg", "tool": "getopt"}
+{"argv": ["-o", "a", "--", "-z"], "name": "getopt-short-unknown", "tool": "getopt"}
+{"argv": ["-o", "a", "--", "-az"], "name": "getopt-short-unknown-cluster", "tool": "getopt"}
+{"argv": ["-o", "c::", "--", "-c", "val"], "name": "getopt-optional-short-separate", "tool": "getopt"}
+{"argv": ["-o", ":ab:", "--", "-z", "-b"], "name": "getopt-colon-leading", "tool": "getopt"}
