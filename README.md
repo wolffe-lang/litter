@@ -12,9 +12,13 @@ for Linux and for PAX.
 
 ## Status
 
-This is the scaffold: the toolchain and oracle pins, the oracle image, the byte
-harness and CI. Each program answers `--help` and `--version` with its own text
-and refuses everything else by name. `tests/cases/` holds no case yet.
+`which` follows GNU which 2.26: its PATH search, its misses and status, and its
+options (`-a`, the dot and tilde options, `--tty-only`, aliases and functions
+read from standard input), on 57 hand rows in `tests/cases/`. Its usage, help
+and version texts are litter's own, published by name in
+`tests/divergences.json`. `getopt` and `flock` answer `--help` and `--version`
+and refuse everything else by name for now. All three share one option parser
+with getopt_long's rules (`src/lit/args.lu`).
 
 ## How it is checked
 
