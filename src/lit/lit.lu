@@ -68,6 +68,29 @@ pub fn usage_lines(tool: str, name: str) -> List[str] {
         }
         return lines
     }
+    if tool == "flock" {
+        for line in [
+            "Hold a lock on a file, a directory or an open descriptor while a command runs.",
+            "",
+            "  -s, --shared                 take a shared lock",
+            "  -x, -e, --exclusive          take an exclusive lock (the default)",
+            "  -u, --unlock                 drop the lock",
+            "  -n, --nb, --nonblocking      give up at once when the lock is held",
+            "  -w, --timeout, --wait SECS   give up after SECS seconds",
+            "  -E, --conflict-exit-code N   the status after giving up (default 1)",
+            "  -o, --close                  the command does not hold the lock",
+            "  -c, --command COMMAND        run COMMAND through $SHELL -c",
+            "  -F, --no-fork                run the command in place of flock",
+            "      --verbose                say how long the lock took",
+            "  -h, --help                   display this help and exit",
+            "  -V, --version                output version information and exit",
+            "",
+            "litter home page: <https://github.com/wolffe-lang/litter>.",
+        ] {
+            (mut lines).push(line)
+        }
+        return lines
+    }
     (mut lines).push("")
     (mut lines).push("      --help     display this help and exit")
     (mut lines).push("      --version  output version information and exit")
