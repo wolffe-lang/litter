@@ -9,3 +9,5 @@
   answer `--help` and `--version`; no other option or operand works yet.
 - The oracle image takes its three tarballs from the CI cache, then from the
   `oracle-inputs` branch at a pinned commit, then from their mirrors.
+- Every build names the clang its release tier uses, and a clang below wolf's
+  minimum stops the build by name (`tools/check-clang-floor`).
