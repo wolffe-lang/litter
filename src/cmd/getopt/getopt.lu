@@ -165,7 +165,7 @@ pub fn main(arg0: str, argv: List[List[byte]]) -> int {
         if e.kind == lit.kind_error() {
             bad = true
             if o.unknown {
-                word(mut out, copy e.word, o.unquoted, o.csh)
+                word(mut out, copy e.kept, o.unquoted, o.csh)
                 if e.given {
                     word(mut out, copy e.arg, o.unquoted, o.csh)
                 }
