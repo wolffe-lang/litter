@@ -7,7 +7,8 @@
 #
 # Rows, each printed PASS or FAIL:
 #   named     tools/build --release prints `build: release clang: <its --version line>` before building.
-#   floor     with a stand-in clang that reports version 3.0.0 (as WOLF_CLANG and first on PATH),
+#   floor     with a stand-in clang that reports version 3.0.0 (as WOLF_CLANG and first on PATH) and
+#             wolf's build cache bypassed (LITTER_NO_CACHE=1: a cached build asks no clang anything),
 #             tools/build --all exits nonzero, wolf's refusal (`the release tier requires clang >=`) is in
 #             its output, and no release binary is left.
 # Exit 1 when any row fails.
@@ -40,7 +41,7 @@ echo "stand-in clang: refusing to compile" >&2
 exit 1
 EOF
 chmod +x "$tmp/bin/clang"
-PATH="$tmp/bin:$PATH" WOLF_CLANG="$tmp/bin/clang" LITTER_TARGET=$tmp/floor tools/build --all which >"$tmp/floor.out" 2>&1
+PATH="$tmp/bin:$PATH" WOLF_CLANG="$tmp/bin/clang" LITTER_TARGET=$tmp/floor LITTER_NO_CACHE=1 tools/build --all which >"$tmp/floor.out" 2>&1
 rc=$?
 if [ "$rc" != 0 ] && grep -q 'the release tier requires clang >=' "$tmp/floor.out" && [ ! -e "$tmp/floor/release/which" ]; then
     echo "PASS floor: exit $rc; $(grep -o 'the release tier requires clang >=[^;]*' "$tmp/floor.out" | head -1)"
