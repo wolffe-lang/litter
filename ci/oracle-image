@@ -6,8 +6,9 @@
 1. Restore: DIR/oracle-image.tar is loaded when it is there; the image is then verified (below) and, if it
    passes, used. A tar that does not load, or an image that fails the check, is dropped and the image built.
 2. Inputs: each tarball in litter-oracle.toml is taken from the inputs directory (--inputs, default
-   DIR/inputs/; CI caches it by the pins) when its sha256 is the pin's, else from its mirrors in order, two
-   tries each, every fetch bounded (curl --connect-timeout 20 --max-time 120). A fetched file is kept only on
+   DIR/inputs/; CI caches it by the pins) when its sha256 is the pin's, else from this repository's
+   `oracle-inputs` branch at its pinned commit ([branch]), else from its mirrors in order, two tries a
+   source, every fetch bounded (curl --connect-timeout 20 --max-time 120). A fetched file is kept only on
    its pinned digest, and then saved to the inputs directory. An input that no source serves prints
    `FETCH-FAILURE <input> tried: <sources>` and the step exits 75.
 3. Base: the base image is pulled by its index digest from each registry in order, each pull bounded at 300 s
@@ -75,7 +76,10 @@ def inputs(p, store, ctx):
             say('oracle-image: %s from the cache' % name)
         else:
             tried = []
-            for url in spec['urls']:
+            sources = list(spec['urls'])
+            if 'branch' in p:
+                sources.insert(0, p['branch']['url'].format(commit=p['branch']['commit'], file=name))
+            for url in sources:
                 tried.append(url)
                 for attempt in range(1, TRIES + 1):
                     part = out / (name + '.part')
