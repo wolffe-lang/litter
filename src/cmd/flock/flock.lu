@@ -405,8 +405,10 @@ pub fn timeout_ms(w: str) -> int {
     var mant = 0
     var digits = 0
     var frac = 0
-    // every product stays inside 32 bits, as lupin's int does: digits past
-    // the ninth significant one shift the scale instead
+    // every product stays inside 32 bits, because lupin 0.1.63 runs a
+    // literal-initialized binding as i32 even where a later use types it
+    // int (wolf-interp#173): digits past the ninth significant one shift
+    // the scale instead
     var lost = 0
     while i < b.len && b[i] as int >= 48 && b[i] as int <= 57 {
         if mant < 100000000 {
