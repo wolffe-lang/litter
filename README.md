@@ -23,11 +23,17 @@ The oracles are built from their release tarballs by `configure` and `make` only
 that touches no package archive: `buildpack-deps:noble` (Ubuntu 24.04 with gcc,
 make and python3) pinned by its index digest, plus the three tarballs pinned by
 digest, built with the network off (`ci/oracle.Containerfile`,
-`ci/build-oracles`). `ci/oracle-image` finds each tarball in the CI cache or at
-its mirrors, pulls the base from the first of three registries that serve it,
-and bounds every fetch; an input nobody serves is reported as a fetch failure,
-never as a test result. The built image must hold each oracle at the sha256 in
+`ci/build-oracles`). `ci/oracle-image` finds each tarball in the CI cache, else
+on this repository's `oracle-inputs` branch at a pinned commit (the three
+tarballs, unmodified, kept only as build inputs), else at its mirrors; it pulls
+the base from the first of three registries that serve it, and bounds every
+fetch. An input nobody serves is reported as a fetch failure, never as a test
+result. The built image must hold each oracle at the sha256 in
 `litter-oracle.toml`.
+
+In CI, litter is built on the runner: wolf's release tier compiles through
+clang, which the oracle image does not hold. Only the oracles' identity check
+and the comparison run inside the image.
 
 `tools/oracle` runs every case in `tests/cases/` through the oracle and through
 litter, under the tool's own name, with `LC_ALL=C`, and compares standard
