@@ -8,14 +8,15 @@ Shape of wolffe-lang/molt 81fa259f tools/oracle.py; own code.
     tools/oracle --self-test
 
 Each case in tests/cases/*.jsonl (one JSON object a line) has a unique `name`, the `tool` it runs (which,
-getopt or flock) and its `argv` (after argv[0]), and may give `stdin` and `files` ({"text": …} or {"base64":
-…}, optional "mode"; or {"kind": "dir"} or {"kind": "symlink", "target": …}), `env` (added to the base
-environment; a value of null removes a name), `cwd` (a directory under the case's, where the program starts),
-`timeout` (seconds, default 10) and `tree: true` to compare the directory after the run. Both programs run under
-the tool's name as argv[0], in fresh, identical directories, with PATH=/usr/bin:/bin, LC_ALL=C, TZ=UTC,
-SHELL=/bin/sh, TERM=dumb and HOME the case's scratch directory. `$D` in an argv word or an env value stands
-for that directory; in stdout and stderr the directory's path (as given and resolved) is written back as
-`$D`, so a program that prints absolute paths compares across the two directories. stdout, stderr, the status
+getopt or flock) and its `argv` (after argv[0]; a word that is not UTF-8 is given as {"base64": …}), and may
+give `argv0`, `stdin` and `files` ({"text": …} or {"base64": …}, optional "mode"; or {"kind": "dir"} or
+{"kind": "symlink", "target": …}), `env` (added to the base environment; a value of null removes a name), `cwd`
+(a directory under the case's, where the program starts), `timeout` (seconds, default 10) and `tree: true` to
+compare the directory after the run. Both programs run with `argv0`, else the tool's name, as argv[0], in fresh,
+identical directories, with PATH=/usr/bin:/bin, LC_ALL=C, TZ=UTC, SHELL=/bin/sh, TERM=dumb and HOME the case's
+scratch directory. `$D` in argv[0], an argv word or an env value stands for that directory; in stdout and stderr
+the directory's path (as given and resolved) is written back as `$D`, so a program that prints absolute paths
+compares across the two directories. stdout, stderr, the status
 and, for `tree` cases, every entry's type, mode, target and bytes are compared. --self-test checks this
 machinery with stand-in programs and reads no case.
 
@@ -92,6 +93,14 @@ def masked(out, work):
     return out
 
 
+def command(case, work):
+    """The argv a case runs with: its own argv[0], else the tool's name, then its words with `$D` expanded; a
+    word given as {"base64": …} is those bytes, as they are."""
+    here = lambda v: v.replace('$D', str(work))
+    words = [data(a) if isinstance(a, dict) else here(a) for a in case['argv']]
+    return [here(case.get('argv0', case['tool']))] + words
+
+
 def run(binary, case, work):
     prepare(work, case)
     here = lambda v: v.replace('$D', str(work))
@@ -103,7 +112,7 @@ def run(binary, case, work):
             env[k] = here(v)
     cwd = work / case.get('cwd', '.')
     try:
-        r = subprocess.run([case['tool']] + [here(a) for a in case['argv']], executable=str(binary), cwd=cwd,
+        r = subprocess.run(command(case, work), executable=str(binary), cwd=cwd,
                            env=env, input=data(case.get('stdin', {})), capture_output=True,
                            timeout=case.get('timeout', 10))
         outcome = [masked(r.stdout, work).hex(), masked(r.stderr, work).decode('latin-1'), r.returncode]
