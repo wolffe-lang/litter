@@ -1,0 +1,5 @@
+{"argv": ["-s", "sh", "-o", "a", "--", "a\tb", "v\u000bw", "f\fg", "r\rs", "c\\d", {"base64": "6Q=="}, "x\u0001y", "sp ace", "$v", "`c`", "\"q\"", "!b", "n\nl"], "name": "getopt-n17-quote-sh", "tool": "getopt"}
+{"argv": ["-s", "bash", "-o", "a", "--", "a\tb", "v\u000bw", "f\fg", "r\rs", "c\\d", {"base64": "6Q=="}, "x\u0001y", "sp ace", "$v", "`c`", "\"q\"", "!b", "n\nl"], "name": "getopt-n17-quote-bash", "tool": "getopt"}
+{"argv": ["-s", "csh", "-o", "a", "--", "a\tb", "v\u000bw", "f\fg", "r\rs", "c\\d", {"base64": "6Q=="}, "x\u0001y", "sp ace", "$v", "`c`", "\"q\"", "!b", "n\nl"], "name": "getopt-n17-quote-csh", "tool": "getopt"}
+{"argv": ["-s", "tcsh", "-o", "a", "--", "a\tb", "v\u000bw", "f\fg", "r\rs", "c\\d", {"base64": "6Q=="}, "x\u0001y", "sp ace", "$v", "`c`", "\"q\"", "!b", "n\nl"], "name": "getopt-n17-quote-tcsh", "tool": "getopt"}
+{"argv": ["-u", "-o", "a", "--", "a\tb", "v\u000bw", "f\fg", "r\rs", "c\\d", {"base64": "6Q=="}, "x\u0001y", "sp ace", "$v", "`c`", "\"q\"", "!b", "n\nl"], "name": "getopt-n17-quote-unquoted", "tool": "getopt"}
