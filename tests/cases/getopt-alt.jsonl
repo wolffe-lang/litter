@@ -1,0 +1,2 @@
+{"argv": ["-a", "-o", "", "-l", "foo,bar:", "--", "-foo", "-bar", "x", "-f"], "name": "getopt-alternative", "tool": "getopt"}
+{"argv": ["-a", "-o", "f", "-l", "foo", "--", "-f", "-fo"], "name": "getopt-alternative-short-fallback", "tool": "getopt"}
