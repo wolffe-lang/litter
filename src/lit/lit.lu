@@ -1,8 +1,9 @@
-//! The command line of litter's first build, shared by its three programs.
-//! Each program names itself by argv[0] as given, as the tools it follows
-//! do; its usage text is litter's own and lists only what this build does.
-//! This build answers `--help` and `--version` and refuses everything else
-//! by name, with the usage status of the tool it stands in for.
+//! The command line shared by litter's three programs. Each program names
+//! itself by argv[0] as given, as the tools it follows do; its usage text is
+//! litter's own and lists only what this build does. `run` is the stand-in
+//! for a program not yet written (flock): it answers `--help` and
+//! `--version` and refuses everything else by name, with the usage status
+//! of the tool it stands in for.
 
 /// The version text of program `tool`: litter's own, not the oracle's.
 pub fn version_lines(tool: str) -> List[str] {
@@ -41,6 +42,30 @@ pub fn usage_lines(tool: str, name: str) -> List[str] {
         (mut lines).push("")
         (mut lines).push("The status is the number of COMMANDs not found.")
         (mut lines).push("litter home page: <https://github.com/wolffe-lang/litter>.")
+        return lines
+    }
+    if tool == "getopt" {
+        for line in [
+            "Read <parameters> by the options <optstring> and --longoptions name, and print",
+            "them back in order, one word each, quoted for a shell.",
+            "",
+            "  -a, --alternative           read long options after a single -",
+            "  -l, --longoptions LONGOPTS  long options, separated by commas or blanks",
+            "  -n, --name NAME             the name parser errors are reported under",
+            "  -o, --options OPTSTRING     the short options",
+            "  -q, --quiet                 do not report parser errors",
+            "  -Q, --quiet-output          print nothing on standard output",
+            "  -s, --shell SHELL           quote for sh, bash, csh or tcsh",
+            "  -T, --test                  exit with status 4",
+            "  -u, --unquoted              print the words unquoted",
+            "  -U, --unknown               keep unknown options in the output (implies -q)",
+            "  -h, --help                  display this help and exit",
+            "  -V, --version               output version information and exit",
+            "",
+            "litter home page: <https://github.com/wolffe-lang/litter>.",
+        ] {
+            (mut lines).push(line)
+        }
         return lines
     }
     (mut lines).push("")
