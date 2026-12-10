@@ -145,6 +145,15 @@ def clash(names):
     return None
 
 
+def check(rows, what, fn):
+    """Adds row `what`: fn() true is a pass; an exception is a fail that names it, and the other rows still run."""
+    try:
+        ok = bool(fn())
+    except Exception as e:
+        ok, what = False, '%s (%s: %s)' % (what, type(e).__name__, e)
+    rows.append((what, ok))
+
+
 def self_test():
     """The harness's own rows, with two stand-in programs that print where they are and what they got."""
     import tempfile
@@ -168,6 +177,10 @@ def self_test():
         rows.append(('HOME is the case directory', 'home=$D' in out))
         unset = run(prog, dict(case, name='self-unset', env={'TZ': None}), t / 'w3' / 'oracle')
         rows.append(('a null env value removes the name', 'tz=1' in out and 'tz=0' in bytes.fromhex(unset[0]).decode()))
+        check(rows, 'a case may give its own argv[0]', lambda: command(dict(case, argv0='./mygetopt'), t)[0]
+              == './mygetopt' and command(case, t)[0] == 'which')
+        check(rows, 'an argv word may be bytes, given as base64', lambda: b'arg=\xe9t\xe9\n' in bytes.fromhex(
+            run(prog, dict(case, argv=[{'base64': '6XTp'}]), t / 'w4' / 'oracle')[0]))
     rows.append(('names that differ only in case are caught', clash(['which-opt-v', 'which-opt-V']) is not None
                  and clash(['which-opt-v-lower', 'which-opt-v-upper']) is None))
     bad = 0
