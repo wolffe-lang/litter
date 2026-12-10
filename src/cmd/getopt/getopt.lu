@@ -77,10 +77,11 @@ pub fn main(arg0: str, argv: List[List[byte]]) -> int {
     var params = List[List[byte]]()
     (mut params).push(name.bytes())
     if is_set("GETOPT_COMPATIBLE") || argv.len > 1 && !dashed(copy argv[1]) {
-        if argv.len < 2 {
-            return own_error(short, "missing optstring argument")
+        // GETOPT_COMPATIBLE with no parameter at all: an empty optstring
+        // and nothing to read, ` --` and status 0 (card L2)
+        if argv.len > 1 {
+            o.short = mode_dropped(copy argv[1])
         }
-        o.short = mode_dropped(copy argv[1])
         o.unquoted = true
         var k = 2
         while k < argv.len {
