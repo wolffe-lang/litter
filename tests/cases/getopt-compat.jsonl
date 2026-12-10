@@ -1,0 +1,7 @@
+{"argv": ["ab:", "-a", "-b", "x"], "env": {"GETOPT_COMPATIBLE": ""}, "name": "getopt-n19-compat-empty", "tool": "getopt"}
+{"argv": ["-o", "ab:", "--", "-a", "-b", "x"], "env": {"GETOPT_COMPATIBLE": ""}, "name": "getopt-n19-compat-empty-options", "tool": "getopt"}
+{"argv": ["ab"], "name": "getopt-n19-compat-no-params", "tool": "getopt"}
+{"argv": ["", "-a"], "name": "getopt-n19-compat-empty-optstring", "tool": "getopt"}
+{"argv": ["+ab", "x", "-a"], "name": "getopt-n19-compat-plus", "tool": "getopt"}
+{"argv": [], "env": {"GETOPT_COMPATIBLE": "1"}, "name": "getopt-n19-compat-env-no-args", "tool": "getopt"}
+{"argv": ["-ab", "x", "-a"], "env": {"GETOPT_COMPATIBLE": "1"}, "name": "getopt-n19-compat-env-minus", "tool": "getopt"}
