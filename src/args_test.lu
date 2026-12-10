@@ -160,4 +160,23 @@ fn main() {
         lit.is_same(ul.events[0].word, "--bar=1".bytes()) &&
             lit.is_same(ul.events[2].arg, "val".bytes()),
     )
+    // card L2 n08-ambiguous-eq: an ambiguity names the word as given, `=value`
+    // and all
+    assert(
+        long(["--foob=1"]) ==
+            "?option '--foob=1' is ambiguous; possibilities: '--foobar' '--foobaz' |",
+    )
+    // card L2 n15-U-cluster-first, -mid: what getopt -U keeps is the word an
+    // error was read in, or, for an error before the end of a cluster, the
+    // word before the cluster (argv[0] when the cluster comes first), and the
+    // next word is not taken
+    var mid = lit.spec("ab", List[lit.Long]())
+    mid.keep_unknown = true
+    let first = lit.parse(mid, argv(["-za", "val"]))
+    assert(first.events.len == 2 && lit.is_same(first.events[0].kept, "prog".bytes()))
+    assert(!first.events[0].given && first.operands.len == 1)
+    let later = lit.parse(mid, argv(["-a", "-azb", "val"]))
+    assert(later.events.len == 4 && lit.is_same(later.events[2].kept, "-a".bytes()))
+    let last = lit.parse(mid, argv(["-az", "val"]))
+    assert(lit.is_same(last.events[1].kept, "-az".bytes()) && last.events[1].given)
 }
