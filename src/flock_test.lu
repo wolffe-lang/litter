@@ -1,0 +1,35 @@
+//! member: false
+//! flock's word parsers (src/cmd/flock/flock.lu) against the rows card L1
+//! measured on Linux (util-linux 2.42.4), each named for its probe case.
+
+use cmd.flock
+
+fn main() {
+    // wait-bad, wait-timeout, timeout-long: decimal seconds, as milliseconds;
+    // -1 for a word that is no number, -2 for a negative one (no timer)
+    assert(flock.timeout_ms("abc") == -1)
+    assert(flock.timeout_ms("") == -1)
+    assert(flock.timeout_ms("-1") == -2)
+    assert(flock.timeout_ms("1e2") == 100000)
+    assert(flock.timeout_ms(".5") == 500)
+    assert(flock.timeout_ms("0.5") == 500)
+    assert(flock.timeout_ms("0.3") == 300)
+    assert(flock.timeout_ms("5") == 5000)
+    assert(flock.timeout_ms("0") == 0)
+    assert(flock.timeout_ms("1.5e1") == 15000)
+    // E-bad, nonblock-E, nonblock-E-zero, long-names: an exit code 0..255;
+    // -1 for a word that is no number, -2 for one out of range
+    assert(flock.exit_code("42") == 42)
+    assert(flock.exit_code("0") == 0)
+    assert(flock.exit_code("5") == 5)
+    assert(flock.exit_code("256") == -2)
+    assert(flock.exit_code("-1") == -2)
+    assert(flock.exit_code("x") == -1)
+    assert(flock.exit_code("") == -1)
+    // fd-form, fd-form-big, no-command: a descriptor number; -1 for a word
+    // that is no number, -2 for one past the descriptors' range
+    assert(flock.fd_number("9") == 9)
+    assert(flock.fd_number("0") == 0)
+    assert(flock.fd_number("lk") == -1)
+    assert(flock.fd_number("99999999999") == -2)
+}
