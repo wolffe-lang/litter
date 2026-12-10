@@ -19,7 +19,7 @@ read from standard input), on 92 hand rows in `tests/cases/`.
 `getopt` follows util-linux 2.42.4's: its own options, the compatible form, the
 parameters read by the user's optstring and long options (`-a`, `+`, `-` and
 `:` modes, POSIXLY_CORRECT, `-U`), and the words printed back quoted for sh,
-bash, csh or tcsh, on 70 hand rows. `flock` answers `--help` and `--version`
+bash, csh or tcsh, on 142 hand rows. `flock` answers `--help` and `--version`
 and refuses everything else by name for now.
 
 The usage, help and version texts are litter's own, published by name in

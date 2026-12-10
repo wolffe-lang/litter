@@ -2,7 +2,7 @@
 
 ## Unreleased — 0.1.0
 
-- `getopt`: util-linux 2.42.4's getopt over the shared parser, with 70 hand
+- `getopt`: util-linux 2.42.4's getopt over the shared parser, with 142 hand
   rows: its own options, the compatible form, `-U`, and quoting for sh, bash,
   csh and tcsh. The harness lets a case give its own argv[0] and words that
   are not UTF-8.
