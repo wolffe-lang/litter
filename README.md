@@ -19,8 +19,13 @@ read from standard input), on 92 hand rows in `tests/cases/`.
 `getopt` follows util-linux 2.42.4's: its own options, the compatible form, the
 parameters read by the user's optstring and long options (`-a`, `+`, `-` and
 `:` modes, POSIXLY_CORRECT, `-U`), and the words printed back quoted for sh,
-bash, csh or tcsh, on 142 hand rows. `flock` answers `--help` and `--version`
-and refuses everything else by name for now.
+bash, csh or tcsh, on 142 hand rows.
+
+`flock` follows util-linux 2.42.4's: a lock on a file, a directory or an open
+descriptor, shared or exclusive, taken at once, by waiting, or within `-w`
+seconds (polled), around a command it starts or execs, on 66 hand rows run as
+shell scripts. `--fcntl`, `--start` and `--length` are not offered: open file
+description locks are not in wolf's standard library.
 
 The usage, help and version texts are litter's own, published by name in
 `tests/divergences.json`. All three programs share one option parser with
