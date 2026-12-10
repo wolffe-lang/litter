@@ -8,10 +8,11 @@
 #
 # Each tarball's digest was read twice on 2026-12-09, from two mirrors that agreed,
 # and its signature checked at the signer's fingerprint when it was pinned; the
-# digest is what a job checks. A job finds each tarball in its cache, else at its
-# mirrors in order, every fetch bounded; an input no source serves is a named fetch
-# failure (exit 75), never a verdict. The base image is pulled by digest from the
-# first registry that answers.
+# digest is what a job checks. A job finds each tarball in its cache, else on this
+# repository's `oracle-inputs` branch at the commit below (the three tarballs,
+# unmodified, kept only as build inputs), else at its mirrors in order, every fetch
+# bounded; an input no source serves is a named fetch failure (exit 75), never a
+# verdict. The base image is pulled by digest from the first registry that answers.
 #
 # The binaries' digests were measured by the first Linux build and its --no-cache
 # rebuild, which agreed. A built or restored image whose identity differs from
@@ -26,6 +27,10 @@ registries = [
 ]
 glibc_line = "ldd (Ubuntu GLIBC 2.39-0ubuntu8.12) 2.39"
 libc6 = "2.39-0ubuntu8.12"
+
+[branch]
+commit = "d56e9aabcb1992ba1388b5706392675977cad0b5"
+url = "https://raw.githubusercontent.com/wolffe-lang/litter/{commit}/{file}"
 
 [inputs."which-2.26.tar.gz"]
 sha256 = "758dc7d6fb44b9a2812a2884cacc6d19227dd3258d165357381a752cfa94f4b2"

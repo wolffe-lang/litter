@@ -95,8 +95,8 @@ jobs:
     needs: plan
     if: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-matrix') || contains(github.event.pull_request.labels.*.name, 'ci') || contains(github.event.pull_request.labels.*.name, 'release-matrix')) && (contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'linux')) }}
     runs-on: ubuntu-24.04
-    # The image step's 60 minutes, plus 30 for staging, the gate and the uploads.
-    timeout-minutes: 90
+    # The image step's 70 minutes, plus 30 for staging, the gate and the uploads.
+    timeout-minutes: 100
     env:
       LITTER_ENGINE: docker
     steps:
@@ -122,12 +122,13 @@ jobs:
         with:
           path: ${{ runner.temp }}/oracle-image
           key: litter-oracle-image-${{ hashFiles('ci/oracle.Containerfile', 'ci/build-oracles', 'ci/oracle-image', 'litter-oracle.toml') }}
-      # Worst case of the fetch ladder: six tarball sources, two tries of 120 s each,
-      # and three base pulls of 330 s; then the offline build. An exhausted ladder
+      # Worst case of the fetch ladder: nine tarball sources (the oracle-inputs branch
+      # and two mirrors for each), two tries of 120 s each, and three base pulls of
+      # 330 s; then the offline build. An exhausted ladder
       # ends in its FETCH-FAILURE exit 75 before this timeout; ci/oracle-image-test.py
       # holds the two together.
       - name: Restore or build the oracle image (no package archive, built offline)
-        timeout-minutes: 60
+        timeout-minutes: 70
         run: python3 -I ci/oracle-image --cache "$RUNNER_TEMP/oracle-image" --inputs "$RUNNER_TEMP/oracle-inputs"
       - name: Save the oracle inputs for later runs
         if: ${{ steps.inputs-cache.outputs.cache-hit != 'true' }}
