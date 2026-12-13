@@ -271,7 +271,7 @@ if not one:
     print("FAIL one-version " + listed)  # by name, for a record's plant evidence
 
 T13_REPO = "wolffe-lang/litter"
-T13_MAC = {"macos": "macos-latest"}
+T13_MAC = {"macos": "macos-26"}
 T13_IDS = {"macos": "macos"}
 
 # T13: the macOS job a trunk push may leave (its name: runner label), as GitHub
