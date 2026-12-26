@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "name": "litter",
+  "experimental": true,
+  "manifest": "src/wolf.pkg",
+  "gate_workflow": ".github/workflows/release-gate.yml",
+  "gate_profile": "full",
+  "build": ["env", "LITTER_NO_CACHE=1", "tools/build", "--release", "which", "getopt", "flock"],
+  "binaries": {
+    "which": "target/release/which",
+    "getopt": "target/release/getopt",
+    "flock": "target/release/flock"
+  },
+  "version_args": ["--version"],
+  "version_pattern": "^(?:which|getopt|flock) \\(litter\\) (?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)$",
+  "smoke": [
+    ["{bin}/which", "sh"],
+    ["{bin}/getopt", "-o", "a", "--", "-a", "one two"],
+    ["{bin}/flock", "lock", "/bin/sh", "-c", "printf 'held\\n'"]
+  ],
+  "extra_files": ["LICENSE-TRAINING-DATA"]
+}
