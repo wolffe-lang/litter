@@ -10,6 +10,25 @@ for Linux and for PAX.
 | `getopt` | util-linux 2.42.4's `getopt` |
 | `flock` | util-linux 2.42.4's `flock` |
 
+## Installing 0.1.0
+
+Get the archive and its `.sha256` file from the [experimental release](https://github.com/wolffe-lang/litter/releases/tag/v0.1.0).
+On Linux x86-64, use `litter-0.1.0-x86_64-unknown-linux-gnu.tar.gz`; it was
+built on Ubuntu 24.04 and uses the system glibc. On macOS arm64, use
+`litter-0.1.0-aarch64-apple-darwin.tar.gz`, built on macOS 15.
+In the download directory, set `archive` to the filename for your system:
+
+```sh
+archive=litter-0.1.0-x86_64-unknown-linux-gnu.tar.gz
+shasum -a 256 -c "$archive.sha256" && tar -xzf "$archive"
+"./${archive%.tar.gz}/which" --version
+```
+
+Keep the licence and `THIRD-PARTY-NOTICES` with the unpacked files. Run the
+three commands by explicit path to avoid replacing your system utilities,
+or add the unpacked directory to your `PATH` if you want these versions.
+Neither archive is a PAX package.
+
 ## Status
 
 `which` follows GNU which 2.26: its PATH search, its misses and status, and its
@@ -82,7 +101,12 @@ makes the image first when the engine lacks it.
 
 ## On PAX
 
-litter is meant to ship on PAX as `/bin/which`, `/bin/getopt` and `/bin/flock`.
+The PAX package uses a separate static Linux x86-64 build. On Linux x86-64
+with clang 15 or newer and the C toolchain's static development files, run
+`tools/fetch-toolchain`, then `tools/build --static which getopt flock`. Run
+`python3 -I tools/check-release --static target/static` to check the three
+executables. The package installs `/bin/which`, `/bin/getopt` and `/bin/flock`;
+`target/static/bin/cc` is a build helper and is not installed.
 
 ## Licence
 
