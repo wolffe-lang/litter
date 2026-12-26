@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Check the exact release inputs and smoke each shipped command."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import tarfile
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+VERSION = '0.1.0'
+TOOLS = {'which', 'getopt', 'flock'}
+FILES = {'BUILD.json', 'CHANGELOG.md', 'LICENSE', 'LICENSE-TRAINING-DATA',
+         'README.md', 'THIRD-PARTY-NOTICES', 'wolf-toolchain.toml'}
+LINUX = 'x86_64-unknown-linux-gnu'
+MACOS = 'aarch64-apple-darwin'
+
+
+def check(ok, row, message):
+    if not ok:
+        raise SystemExit(f'FAIL {row}: {message}')
+
+
+def exact(names, expected, label):
+    check(set(names) == expected and len(names) == len(expected), 'release-bin-set',
+          f'{label}: missing={sorted(expected - set(names))} extra={sorted(set(names) - expected)}')
+
+
+def inputs():
+    path = ROOT / '.github/release.json'
+    check(path.is_file(), 'release-config', 'release configuration is missing')
+    c = json.loads(path.read_text())
+    exact(list(c['binaries']), TOOLS, 'configuration')
+    check(c['binaries'] == {name: 'target/release/' + name for name in TOOLS},
+          'release-bin-set', 'configuration changes a command build path')
+    check(c['version_args'] == ['--version'] and not c.get('version_exemptions'),
+          'release-config', 'every utility must report its version')
+    check(c.get('experimental') is True and c.get('extra_files') == ['LICENSE-TRAINING-DATA']
+          and all((ROOT / name).is_file() for name in ('LICENSE', 'LICENSE-TRAINING-DATA')),
+          'release-config', 'the experimental archive must carry both licence files')
+    source = (ROOT / 'src/lit/lit.lu').read_text()
+    manifest = re.sub(r'//[^\n]*', '', (ROOT / 'src/wolf.pkg').read_text())
+    check(re.findall(r'\bversion\s*:\s*"([^"]*)"', manifest) == [VERSION] and
+          re.findall(r'"\{tool\} \(litter\) ([0-9.]+)"', source) == [VERSION],
+          'release-version', f'expected manifest and command versions {VERSION}')
+    print(f'PASS release-version source={VERSION}')
+    print('PASS release-bin-set configuration which-getopt-flock')
+
+
+def payload(bins, kind):
+    exact(list(bins), TOOLS, kind)
+    for name, path in sorted(bins.items()):
+        check(stat.S_ISREG(path.lstat().st_mode) and os.access(path, os.X_OK),
+              'release-bin-set', f'{name} is not a regular executable')
+        if kind == 'archive-macos':
+            with path.open('rb') as file:
+                header = file.read(8)
+            check(header == b'\xcf\xfa\xed\xfe\x0c\x00\x00\x01',
+                  'release-linkage', f'{name} is not arm64 Mach-O')
+        else:
+            elf = subprocess.check_output(['readelf', '-hW', '-lW', '-dW', path], text=True, timeout=15)
+            interp = bool(re.search(r'^\s*INTERP\s', elf, re.M))
+            needed = re.findall(r'\(NEEDED\).*\[([^]]+)\]', elf)
+            good = 'Advanced Micro Devices X86-64' in elf
+            if kind == 'static':
+                good = good and re.search(r'Type:\s+EXEC', elf) and not interp and not needed
+            else:
+                good = good and interp and 'libc.so.6' in needed
+            check(good, 'release-linkage', f'{name} is not the expected {kind} x86-64 ELF')
+        print(f'PASS release-linkage {kind} {name}')
+    with tempfile.TemporaryDirectory(prefix='litter-release-') as tmp:
+        home = Path(tmp).resolve()
+        search = home / 'search path'
+        search.mkdir()
+        probe = search / 'release-probe'
+        probe.write_text('#!/bin/sh\nexit 0\n')
+        probe.chmod(0o755)
+        env = {'PATH': str(search), 'LC_ALL': 'C', 'SHELL': '/bin/sh', 'HOME': str(home)}
+
+        def run(name, args, status, output, row):
+            result = subprocess.run([bins[name], *args], cwd=home, env=env, capture_output=True, timeout=15)
+            check(result.returncode == status and result.stdout == output and not result.stderr, row,
+                  f'{kind} {name} status={result.returncode} stdout={result.stdout!r} stderr={result.stderr!r}')
+
+        for name in sorted(TOOLS):
+            run(name, ['--version'], 0, (f'{name} (litter) {VERSION}\n'
+                'GPL-3.0-or-later with the wolf Training Data Permission.\n').encode(), 'release-version')
+        print(f'PASS release-observed-version {kind} three-commands {VERSION}')
+        run('which', ['release-probe'], 0, os.fsencode(probe) + b'\n', 'release-smoke')
+        run('getopt', ['-o', 'a', '--', '-a', 'one two', 'three'], 0,
+            b" -a -- 'one two' 'three'\n", 'release-smoke')
+        run('flock', ['lock', '/bin/sh', '-c', 'printf "held\\n"; exit 7'], 7, b'held\n', 'release-smoke')
+        check((home / 'lock').is_file(), 'release-smoke', f'{kind} flock lost its lock file')
+        print(f'PASS release-smoke {kind} which-getopt-flock')
+    print(f'PASS release-bin-set {kind} which-getopt-flock')
+
+
+def archive(path, host):
+    top = f'litter-{VERSION}-{host}'
+    digest = hashlib.sha256()
+    with path.open('rb') as raw:
+        for part in iter(lambda: raw.read(1024 * 1024), b''):
+            digest.update(part)
+    check(Path(str(path) + '.sha256').read_text() == f'{digest.hexdigest()}  {path.name}\n',
+          'release-archive', 'SHA-256 or sidecar filename does not match')
+    with tempfile.TemporaryDirectory(prefix='litter-unpack-') as tmp, tarfile.open(path) as tar:
+        members = tar.getmembers()
+        exact([m.name for m in members], {top} | {f'{top}/{name}' for name in FILES | TOOLS}, 'archive')
+        check(all(m.isdir() if m.name == top else m.isfile() for m in members),
+              'release-bin-set', 'archive contains a link or special member')
+        tar.extractall(tmp, filter='data')
+        unpacked = Path(tmp) / top
+        payload({name: unpacked / name for name in TOOLS}, 'archive-linux' if host == LINUX else 'archive-macos')
+
+
+def static(directory):
+    names = {p.name for p in directory.iterdir()}
+    if 'bin' in names:
+        helper = directory / 'bin'
+        check(helper.is_dir() and not helper.is_symlink() and
+              [p.name for p in helper.iterdir()] == ['cc'] and (helper / 'cc').is_file() and
+              not (helper / 'cc').is_symlink(), 'release-bin-set', 'unexpected static linker-helper contents')
+        names.remove('bin')
+        print('PASS release-build-only static/bin/cc')
+    exact(list(names), TOOLS, 'static output')
+    payload({name: directory / name for name in TOOLS}, 'static')
+
+
+def self_test():
+    for names in (['getopt', 'which'], sorted(TOOLS) + ['which'], sorted(TOOLS) + ['cc']):
+        try:
+            exact(names, TOOLS, 'fixture')
+        except SystemExit as e:
+            check(str(e).startswith('FAIL release-bin-set: fixture:'), 'release-self-test', str(e))
+        else:
+            check(False, 'release-self-test', f'wrong names accepted: {names}')
+    exact(sorted(TOOLS), TOOLS, 'fixture')
+    print('PASS release-self-test missing-flock duplicate-name extra-helper')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--inputs', action='store_true')
+    mode.add_argument('--self-test', action='store_true')
+    mode.add_argument('--archive', type=Path)
+    mode.add_argument('--static', type=Path)
+    parser.add_argument('--host', choices=(LINUX, MACOS))
+    args = parser.parse_args()
+    if args.inputs:
+        inputs()
+    elif args.self_test:
+        self_test()
+    elif args.static:
+        static(args.static.resolve())
+    elif args.host:
+        archive(args.archive, args.host)
+    else:
+        parser.error('--archive requires --host')
+
+
+if __name__ == '__main__':
+    main()
