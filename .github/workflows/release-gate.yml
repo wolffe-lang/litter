@@ -1,0 +1,188 @@
+# Generated from ci.yml by the pinned release-adapter; checked for drift.
+name: release gate
+on:
+  workflow_call:
+    outputs:
+      tested-sha:
+        description: Exact tag commit whose complete release gate succeeded
+        value: ${{ jobs.complete.outputs.tested-sha }}
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.identity.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: identity
+        name: exact stable tag commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_TYPE" = tag
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")" = "$GITHUB_SHA"
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+  plan:
+    needs: verify
+    runs-on: ubuntu-24.04
+    outputs:
+      tier: ${{ steps.plan.outputs.tier }}
+      jobs: ${{ steps.plan.outputs.jobs }}
+      macos_covered: ${{ steps.plan.outputs.macos_covered }}
+    steps:
+      - uses: actions/checkout@v4
+        if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-matrix') || contains(github.event.pull_request.labels.*.name, 'ci') || contains(github.event.pull_request.labels.*.name, 'release-matrix') }}
+        with:
+          fetch-depth: 2
+      - name: the tree under test
+        if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-matrix') || contains(github.event.pull_request.labels.*.name, 'ci') || contains(github.event.pull_request.labels.*.name, 'release-matrix') }}
+        id: tree
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+      - name: the tree under test is ${{ steps.tree.outputs.tree }}
+        if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-matrix') || contains(github.event.pull_request.labels.*.name, 'ci') || contains(github.event.pull_request.labels.*.name, 'release-matrix') }}
+        run: test "$(git rev-parse 'HEAD^{tree}')" = "${{ steps.tree.outputs.tree }}"
+      - id: plan
+        if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-matrix') || contains(github.event.pull_request.labels.*.name, 'ci') || contains(github.event.pull_request.labels.*.name, 'release-matrix') }}
+        env:
+          EVENT: workflow_dispatch
+          ACTION: ${{ github.event.action }}
+          LABEL: ${{ github.event.label.name }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          IN_JOBS: ${{ inputs.jobs }}
+          PLAN_TOKEN: ${{ github.token }}
+        run: python3 -I ci/tiers.py plan --merge --github-output "$GITHUB_OUTPUT"
+      - name: local evidence gate
+        if: ${{ !(github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-matrix') || contains(github.event.pull_request.labels.*.name, 'ci') || contains(github.event.pull_request.labels.*.name, 'release-matrix')) }}
+        run: echo 'Local gauntlet evidence is the gate; request ci or full-matrix for CI.'
+  plan-test:
+    needs: plan
+    if: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-matrix') || contains(github.event.pull_request.labels.*.name, 'ci') || contains(github.event.pull_request.labels.*.name, 'release-matrix')) && (contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'plan-test')) }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I ci/tiers-test.py
+      - name: the toolchain fetch retried through any error (ci/fetch-retry-test.py)
+        run: python3 -I ci/fetch-retry-test.py
+      - run: python3 -I ci/oracle-image-test.py
+      - run: python3 -I tools/check-public-text --self-test
+      - name: the harness against stand-in programs (tools/oracle.py --self-test)
+        run: python3 -I tools/oracle.py --self-test
+  linux:
+    needs: plan
+    if: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-matrix') || contains(github.event.pull_request.labels.*.name, 'ci') || contains(github.event.pull_request.labels.*.name, 'release-matrix')) && (contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'linux')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      LITTER_ENGINE: docker
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache the digest-pinned toolchain
+        uses: actions/cache@v4
+        with:
+          path: .wolf-bin
+          key: litter-linux-toolchain-${{ hashFiles('wolf-toolchain.toml', 'tools/fetch-toolchain') }}
+      - name: Restore the oracle inputs
+        id: inputs-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/oracle-inputs
+          key: litter-oracle-inputs-${{ hashFiles('litter-oracle.toml') }}
+      - name: Restore the oracle image
+        id: image-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/oracle-image
+          key: litter-oracle-image-${{ hashFiles('ci/oracle.Containerfile', 'ci/build-oracles', 'ci/oracle-image', 'litter-oracle.toml') }}
+      - name: Restore or build the oracle image (no package archive, built offline)
+        timeout-minutes: 70
+        run: python3 -I ci/oracle-image --cache "$RUNNER_TEMP/oracle-image" --inputs "$RUNNER_TEMP/oracle-inputs"
+      - name: Save the oracle inputs for later runs
+        if: ${{ steps.inputs-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/oracle-inputs
+          key: ${{ steps.inputs-cache.outputs.cache-primary-key }}
+      - name: Save the oracle image for later runs
+        if: ${{ steps.image-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/oracle-image
+          key: ${{ steps.image-cache.outputs.cache-primary-key }}
+      - name: Check the oracles' identity in the image
+        run: tools/in-container python3 -I tools/oracle.py --identity
+      - name: Stage the digest-pinned toolchain
+        run: tools/fetch-toolchain
+      - name: The runner's clang, named, and wolf's floor under it
+        run: tools/check-clang-floor
+      - name: Format and both compiler tiers
+        run: tools/check-fmt && tools/build --all
+      - name: Checked tests with explicit native-fallback reruns, native and lupin
+        if: ${{ !cancelled() }}
+        run: tools/check-test
+      - name: The oracles, native
+        if: ${{ !cancelled() }}
+        run: tools/oracle --bin-dir target/native
+      - name: The oracles, release
+        if: ${{ !cancelled() }}
+        run: tools/oracle --bin-dir target/release
+      - name: Check the static Linux x86-64 payload for PAX
+        if: ${{ github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'release-matrix') }}
+        run: |
+          LITTER_NO_CACHE=1 tools/build --static which getopt flock
+          python3 -I tools/check-release --static target/static
+      - name: Retain the byte diffs and unit rows
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-evidence
+          include-hidden-files: true
+          path: |
+            target/oracle
+            target/tests
+  macos:
+    needs: plan
+    if: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-matrix') || contains(github.event.pull_request.labels.*.name, 'ci') || contains(github.event.pull_request.labels.*.name, 'release-matrix')) && (contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'macos')) }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/fetch-toolchain
+      - run: tools/check-clang-floor
+      - run: tools/check-fmt
+      - run: tools/build --all
+      - run: tools/check-test
+  tier:
+    name: tier ${{ needs.plan.outputs.tier || 'unplanned' }}
+    if: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-matrix') || contains(github.event.pull_request.labels.*.name, 'ci') || contains(github.event.pull_request.labels.*.name, 'release-matrix')) && (!cancelled()) }}
+    needs:
+      - plan
+      - plan-test
+      - linux
+      - macos
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 -I ci/tiers.py verdict
+  complete:
+    needs: [verify, tier]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.tier.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tested-sha: ${{ needs.verify.outputs.sha }}
+    steps:
+      - name: complete release profile
+        run: echo 'PROFILE-complete full'
