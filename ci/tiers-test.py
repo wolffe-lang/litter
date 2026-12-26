@@ -94,6 +94,10 @@ for ev in ("push", "schedule", "workflow_dispatch"):
     say(p["tier"] == "full" and p["jobs"] == ALL, "T1 %s is full" % ev)
 p = plan(["src/which.lu"], event="pull_request", action="labeled", label="full-matrix", labels="full-matrix")
 say(p["tier"] == "full" and p["jobs"] == ALL, "T1 the full-matrix label is full")
+for event in ("labeled", "synchronize"):
+    p = plan(["src/which.lu"], event="pull_request", action=event,
+             label="release-matrix" if event == "labeled" else "", labels="release-matrix")
+    say(p["tier"] == "full" and p["jobs"] == ALL, "T1 release-matrix is full on " + event)
 p = plan(["src/which.lu"], event="pull_request", action="labeled", label="docs", labels="docs")
 say(p["tier"] == "noop" and p["jobs"] == [], "T1 another label is a noop")
 p = plan(event="workflow_dispatch", jobs="linux")
