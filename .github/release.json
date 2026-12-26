@@ -8,8 +8,7 @@
   "build": ["env", "LITTER_NO_CACHE=1", "tools/build", "--release", "which", "getopt", "flock"],
   "binaries": {
     "which": "target/release/which",
-    "getopt": "target/release/getopt",
-    "flock": "target/release/flock"
+    "getopt": "target/release/getopt"
   },
   "version_args": ["--version"],
   "version_pattern": "^(?:which|getopt|flock) \\(litter\\) (?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)$",
