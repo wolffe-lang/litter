@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased — 0.1.0
+## Unreleased
+
+## 0.1.0 — 2026-12-26
+
+- First experimental release of `which`, `getopt` and `flock`, with one
+  archive for Linux x86-64 and one for macOS arm64. Both include the licence,
+  training-data permission and third-party notices. The Linux archive uses
+  the system glibc; the static PAX build is separate.
 
 - `flock`: util-linux 2.42.4's flock over the shared parser, with 66 hand rows;
   `--fcntl`, `--start` and `--length` are refused. The harness runs a case
@@ -15,8 +22,7 @@
 - The scaffold: the pinned toolchain (wolf 0.2.45, lupin 0.1.63, wolf-std
   20e8daba) and oracles (GNU which 2.26, util-linux 2.42.4's getopt and flock,
   debianutils 5.24's which), the oracle image built with no package archive and
-  the network off, the byte harness, and CI. `which`, `getopt` and `flock`
-  answer `--help` and `--version`; no other option or operand works yet.
+  the network off, the byte harness, and CI.
 - The oracle image takes its three tarballs from the CI cache, then from the
   `oracle-inputs` branch at a pinned commit, then from their mirrors.
 - Every build names the clang its release tier uses, and a clang below wolf's
