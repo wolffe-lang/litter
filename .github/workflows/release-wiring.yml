@@ -1,0 +1,31 @@
+name: release wiring
+on:
+  pull_request:
+  push:
+    branches: [trunk]
+    paths: ['.github/**', 'src/**', 'tools/check-release', 'CHANGELOG.md', 'wolf-toolchain.toml']
+permissions:
+  contents: read
+jobs:
+  wiring:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: wolffe-lang/homebrew-wolf
+          ref: 3c268d737dc3080707638f54740cc941df4c654e
+          path: release-infrastructure
+          persist-credentials: false
+      - name: Check exactly the three command names and versions
+        run: |
+          python3 -I tools/check-release --self-test
+          python3 -I tools/check-release --inputs
+      - name: Check the generated tag gate and caller pins
+        run: python3 -I release-infrastructure/tools/release-adapter --root . --check-pin 3c268d737dc3080707638f54740cc941df4c654e
+      - name: Check workflow syntax
+        run: ruby -e 'require "yaml"; Dir[".github/workflows/*.yml"].each { |f| YAML.load_file(f) }'

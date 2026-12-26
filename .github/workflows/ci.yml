@@ -165,6 +165,11 @@ jobs:
       - name: The oracles, release
         if: ${{ !cancelled() }}
         run: tools/oracle --bin-dir target/release
+      - name: Check the static Linux x86-64 payload for PAX
+        if: ${{ github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'release-matrix') }}
+        run: |
+          LITTER_NO_CACHE=1 tools/build --static which getopt flock
+          python3 -I tools/check-release --static target/static
       - name: Retain the byte diffs and unit rows
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
