@@ -1,7 +1,5 @@
 # Changelog
 
-## Unreleased
-
 ## 0.1.0 — 2026-12-26
 
 - First experimental release of `which`, `getopt` and `flock`, with one
