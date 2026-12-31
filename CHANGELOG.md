@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 — 2026-12-26
+## 0.1.0 — 2026-12-31
 
 - First experimental release of `which`, `getopt` and `flock`, with one
   archive for Linux x86-64 and one for macOS arm64. Both include the licence,
